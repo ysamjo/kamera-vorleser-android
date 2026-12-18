@@ -68,6 +68,11 @@ final class PokopiaVoiceCatalog {
         return role == null ? null : VOICES.get(role.slot);
     }
 
+    static int roleSlotFor(String speaker) {
+        Role role = roleFor(speaker);
+        return role == null ? -1 : role.slot;
+    }
+
     static String directionFor(String speaker) {
         Role role = roleFor(speaker);
         return role == null ? null : role.direction;

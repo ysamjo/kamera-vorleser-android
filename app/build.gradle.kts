@@ -10,8 +10,8 @@ android {
         applicationId = "de.stegmann.kameravorleser"
         minSdk = 23
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.8"
+        versionCode = 17
+        versionName = "1.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -50,5 +50,10 @@ dependencies {
 
     // Das OCR-Modell ist in der App enthalten: sofort einsatzbereit, auch offline.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Kartoffel-TinyVoca-v0.4 Offline-TTS (73 deutsche Stimmen) läuft lokal via ONNX Runtime.
+    // 1.21.1 ist 16-KB-Page-aligned für arm64-v8a (z. B. Pixel 10 Pro); minSdk 23 bleibt via tools:overrideLibrary erhalten.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.21.1")
 }
 

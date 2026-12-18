@@ -1,0 +1,14 @@
+Kartoffel-TinyVoca-v0.4 ("Mega-Drillinge")
+Source: https://huggingface.co/SebastianBodza/Kartoffel-TinyVoca-v0.4
+Author: Sebastian Bodza
+License: Creative Commons Attribution 4.0 International (CC-BY-4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Modifications for Kamera-Vorleser (Android):
+- Exported encoder/duration and decoder/2-step-flow subgraphs to ONNX opset 17 with dynamic MatMul INT8 quantization.
+- Compressed vocoder.onnx and g2p.onnx weights to FP16 storage (Cast to FP32).
+- Repacked German dizione lexicon into front-coded zlib-blocked binary format (lexicon.dlex).
+
+German G2P frontend ("dizione"):
+License: Apache-2.0
+Lexicon sources: German Wiktionary / WikiPron IPA (CC-BY-SA / open IPA data as packaged in SebastianBodza/Kartoffel-TinyVoca-v0.4).

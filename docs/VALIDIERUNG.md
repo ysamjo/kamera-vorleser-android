@@ -1,5 +1,19 @@
 # Umsetzung und Validierung
 
+## 18.12.2026 · Integrierte Offline-TTS mit Kartoffel-TinyVoca-v0.4 (1.9 / Code 17)
+
+**Kartoffel-TinyVoca-v0.4** (`SebastianBodza/Kartoffel-TinyVoca-v0.4`, CC-BY-4.0, 73 saubere deutsche Stimmen, 24 kHz) wurde komplett offline in die Android-APK integriert — ohne Cloud, ohne Server und ohne `espeak-ng`:
+
+- **ONNX-Export & Assets (`50,5 MB` unter `app/src/main/assets/tinyvoca/`):** `encoder.onnx` (15,4 MB, MatMul-INT8), `decoder.onnx` (25,0 MB, MatMul-INT8 inkl. 2-Step Rectified Flow), `vocoder.onnx` (4,2 MB, FP16-Gewichte), `g2p.onnx` (1,2 MB, FP16-Gewichte) sowie das front-kodierte zlib-geblockte Lexikon `lexicon.dlex` (4,7 MB, 699.944 Wörter) und die kleinen `dizione`-Regeltabellen.
+- **Reiner Java-17-Port von `dizione`:** `TinyVocaSymbols`, `TinyVocaLexicon` (LRU-Blockcache), `TinyVocaMorphology`, `TinyVocaNormalizer` (inkl. überlaufgeschützter Zahlen-/OCR-Ziffernverarbeitung), `TinyVocaPhonemizer` (4096er LRU-Wortcache) und `TinyVocaOnnxG2p`.
+- **Android-Runtime & 16-KB-Alignment:** `onnxruntime-android:1.21.1` (16-KB-Page-aligned für `arm64-v8a` / Pixel 10 Pro; `minSdk 23` bleibt über `tools:overrideLibrary` und Laufzeitprüfung `SDK_INT >= 24` erhalten). `TinyVocaModelStore`, `TinyVocaSynthesizer`, `TinyVocaSpeechPlayer` (eigener 80-MB-WAV-Cache, idempotentes `close()`, `releaseSynthesizer()` bei Engine-Wechsel) und `TinyVocaVoiceCatalog` (73 Stimmen, 15 Pokopia- + Hyrule-Rollen).
+- **Verifiziert:**
+  - **25/25 Golden-G2P-Tests** (100 % identische Token-IDs und Stress-Vektoren wie Python `dizione`).
+  - **End-to-End JVM-ONNX-Synthese** (`TinyVocaSynthesizerTest`): `4,83 s` deutsches 24-kHz-Audio in `181 ms` (`26,7×` Echtzeit auf Mac-CPU), inkl. dynamischer Satzlängen, Stimmenwechsel und 15-stelliger Ziffernfolge.
+  - **Vollständige Gradle-Matrix** (`assembleDebug`, `assembleRelease`, `bundleDebug`, `bundleRelease`, `lintDebug`, `lintRelease`, `testDebugUnitTest`, `testReleaseUnitTest`, `assembleDebugAndroidTest`): **156 Unit-Tests** ohne Fehler/Skips, **0 Lint-Fehler** und **0 `Aligned16KB`-Warnungen**.
+  - **Separates Multi-CLI-Review** (Read-only via `free-pi-cli`): alle 4 Blocker und priorisierte Minors behoben und mit Regressionstests abgesichert.
+- **Offene Prüfgrenzen:** Zum Prüfzeitpunkt war kein Android-Gerät per ADB verbunden; On-Device-Synthesedauer, Hörabnahme und `TinyVocaOfflineTest` auf dem Pixel 10 Pro stehen noch aus (`ANDROID_SERIAL=<Gerät> ./scripts/test-device.sh`).
+
 ## 25.11.2026 · Zelda-Design bei bestätigtem Sprecher (1.6.8 / Code 15)
 
 Bei bestätigtem, normalisiertem Sprecher `Zelda` wechseln Kopfzeile, Emblem,

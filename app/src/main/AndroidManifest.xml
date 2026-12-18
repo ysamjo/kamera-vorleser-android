@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- ONNX Runtime 1.21.1 nutzt 16-KB-Alignment ab API 24; auf API 23 bleibt TinyVoca per Laufzeit-Check deaktiviert. -->
+    <uses-sdk tools:overrideLibrary="ai.onnxruntime" />
+
     <!-- Nur Cloud-TTS nutzt HTTPS; Kamera und gebündeltes OCR bleiben lokal. -->
     <uses-permission android:name="android.permission.INTERNET" />
 

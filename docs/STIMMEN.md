@@ -1,4 +1,31 @@
-# Figurenstimmen ab Version 1.5
+# Figurenstimmen
+
+## Integrierte Offline-TTS ab Version 1.9 (Kartoffel-TinyVoca-v0.4)
+
+Ab Version 1.9 bringt die App **Kartoffel-TinyVoca-v0.4** (`CC-BY-4.0`, 73 saubere deutsche Stimmen, 24 kHz, inkl. eigenem deutschem `dizione`-G2P ohne `espeak-ng`) direkt offline in der APK mit. Alle Dialoge (Pokopia, Zelda und beliebige andere Spiele) werden lokal auf dem Gerät synthetisiert — ohne Internet, Server oder API-Kosten.
+
+| Rolle / Beispiele | TinyVoca-Stimme | Charakter |
+| --- | --- | --- |
+| Erzähler / System | `m10` (oder gewählte Grundstimme) | Tief & klar |
+| Pikachu / Pichu | `f13` | Sehr hell & lebhaft |
+| Evoli / Togepi / Pummeluff | `f01` | Klar weiblich |
+| Professor Tangoloss | `m07` | Ruhig & tief · Erzähler |
+| Scherox / Machollo / Tinkmaster | `m16` | Kräftig & tief |
+| Schlappchu | `f29` | Warm · Geschichtenstimme |
+| Glumanda / Glutexo / Glurak | `m20` | Jung & warm männlich |
+| Bisasam / Bisaknosp | `f02` | Sanft & warm weiblich |
+| Mooslaxo / Relaxo / Chef Dente | `s08` | Gemütlich & sehr tief |
+| DJ Rotom / Porygon | `s01` | Präzise · Nachrichtenstimme |
+| Plinfa / kleine Vögel & Insekten | `f28` | Hell & aufgeweckt |
+| Schiggy / Mauzi / freche Figuren | `m04` | Hell & frech männlich |
+| Felori / Mew / elegante Figuren | `f06` | Weich & elegant |
+| Onix / Stahlos / massive Figuren | `m29` | Massiv & sehr tief |
+| Gengar / Geister / Farbeagle | `m22` | Locker & verschmitzt |
+| Zelda / Link / Ganondorf (Hyrule) | `f24` / `m20` / `m15` | Kuratierte Rollenstimmen |
+
+Unter **STIMME** kann jederzeit eine der 73 Stimmen als Grundstimme gewählt oder wieder auf **Fish Audio + Google-Backup** bzw. eine Android-Systemengine umgeschaltet werden.
+
+## Cloud-Figurenstimmen ab Version 1.5 (Fish Audio / Google Chirp)
 
 Stand: 02.11.2026. Der Standard enthält 15 unterschiedliche Fish-Grundstimmen.
 Die fünf bisherigen IDs bleiben enthalten; zehn weitere stammen aus dem deutschen
