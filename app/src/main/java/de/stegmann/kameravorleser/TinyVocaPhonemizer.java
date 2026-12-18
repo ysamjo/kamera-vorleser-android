@@ -66,7 +66,14 @@ public final class TinyVocaPhonemizer implements Closeable {
     private final Map<String, List<TinyVocaSymbols.Phone>> caseLexicon = new LinkedHashMap<>();
     private final Map<String, FunctionEntry> functions = new LinkedHashMap<>();
     private final Map<String, List<TinyVocaSymbols.Phone>> letters = new LinkedHashMap<>();
-    private final Map<String, List<TinyVocaSymbols.Phone>> cache = new HashMap<>();
+    private static final int MAX_WORD_CACHE_ENTRIES = 4096;
+    private final Map<String, List<TinyVocaSymbols.Phone>> cache =
+            new LinkedHashMap<String, List<TinyVocaSymbols.Phone>>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, List<TinyVocaSymbols.Phone>> eldest) {
+                    return size() > MAX_WORD_CACHE_ENTRIES;
+                }
+            };
     private final UnknownWordG2p unknownWordG2p;
     private final TinyVocaNormalizer normalizer;
 

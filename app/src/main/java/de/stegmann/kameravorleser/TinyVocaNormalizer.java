@@ -527,8 +527,11 @@ public final class TinyVocaNormalizer {
         }
         String singular = info[0];
         String plural = info[1];
-        int value = cleanInt(num);
-        String main = cardinal(value, false, true) + " " + (value == 1 ? singular : plural);
+        long value = parseUnsignedOrNegativeOne(num.replace(".", ""));
+        if (value < 0L) {
+            return speakDigits(num.replace(".", "")) + " " + plural;
+        }
+        String main = cardinal(value, false, true) + " " + (value == 1L ? singular : plural);
         if (cents != null) {
             int centsValue = cents.length() == 1
                     ? Integer.parseInt(cents + "0")
@@ -547,7 +550,7 @@ public final class TinyVocaNormalizer {
         if (fraction != null) {
             return negative + decimalWords(number.replace(".", ""), fraction) + " Prozent";
         }
-        return negative + cardinal(cleanInt(number), false, true) + " Prozent";
+        return negative + cardinalDigits(number.replace(".", ""), false, true) + " Prozent";
     }
 
     private String replaceUnit(Matcher matcher) {
@@ -567,11 +570,14 @@ public final class TinyVocaNormalizer {
         if (fraction != null) {
             return negative + decimalWords(number.replace(".", ""), fraction) + " " + plural;
         }
-        int value = cleanInt(number);
+        long value = parseUnsignedOrNegativeOne(number.replace(".", ""));
         boolean feminine = singular.equals("Minute") || singular.equals("Stunde")
                 || singular.equals("Sekunde") || singular.equals("Millisekunde")
                 || singular.equals("Kilowattstunde");
-        return negative + cardinal(value, feminine, true) + " " + (value == 1 ? singular : plural);
+        if (value < 0L) {
+            return negative + speakDigits(number.replace(".", "")) + " " + plural;
+        }
+        return negative + cardinal(value, feminine, true) + " " + (value == 1L ? singular : plural);
     }
 
     private String replaceAbbr(Matcher matcher) {
@@ -615,7 +621,7 @@ public final class TinyVocaNormalizer {
     }
 
     private String replaceThousands(Matcher matcher) {
-        return cardinal(cleanInt(matcher.group(0)), false, false);
+        return cardinalDigits(matcher.group(0).replace(".", ""), false, false);
     }
 
     private String replaceDecimal(Matcher matcher) {
@@ -625,7 +631,12 @@ public final class TinyVocaNormalizer {
 
     private String replaceInteger(Matcher matcher) {
         String negative = matcher.group(1) != null ? "minus " : "";
-        return negative + speakStandaloneInt(Integer.parseInt(matcher.group(2)));
+        String raw = matcher.group(2);
+        long value = parseUnsignedOrNegativeOne(raw);
+        if (value < 0L) {
+            return negative + speakDigits(raw);
+        }
+        return negative + speakStandaloneInt(value);
     }
 
     private static String speakNumberOrYear(int n) {
@@ -635,25 +646,52 @@ public final class TinyVocaNormalizer {
         return cardinal(n, false, false);
     }
 
-    private static String speakStandaloneInt(int n) {
-        if (n >= 1900 && n <= 1999) {
-            return yearWords(n);
+    private static String speakStandaloneInt(long n) {
+        if (n >= 1900L && n <= 1999L) {
+            return yearWords((int) n);
         }
         return cardinal(n, false, false);
     }
 
-    private static int cleanInt(String text) {
-        return Integer.parseInt(text.replace(".", ""));
+    private static long parseUnsignedOrNegativeOne(String digits) {
+        if (digits == null || digits.isEmpty() || digits.length() > 12) {
+            return -1L;
+        }
+        try {
+            long value = Long.parseLong(digits);
+            return value >= 0L && value < 1_000_000_000_000L ? value : -1L;
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
     }
 
-    private static String cardinal(int n, boolean feminine, boolean beforeNoun) {
-        if (n < 0) {
+    private static String cardinalDigits(String digits, boolean feminine, boolean beforeNoun) {
+        long value = parseUnsignedOrNegativeOne(digits);
+        if (value < 0L) {
+            return speakDigits(digits);
+        }
+        return cardinal(value, feminine, beforeNoun);
+    }
+
+    private static String speakDigits(String digits) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < digits.length(); i++) {
+            char ch = digits.charAt(i);
+            if (ch < '0' || ch > '9') continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(ONES[ch - '0']);
+        }
+        return out.toString();
+    }
+
+    private static String cardinal(long n, boolean feminine, boolean beforeNoun) {
+        if (n < 0L) {
             return "minus " + cardinal(-n, feminine, beforeNoun);
         }
-        if (n == 0) {
+        if (n == 0L) {
             return "null";
         }
-        if (n == 1) {
+        if (n == 1L) {
             if (feminine) {
                 return "eine";
             }
@@ -662,69 +700,61 @@ public final class TinyVocaNormalizer {
             }
             return "eins";
         }
-        if (n < 20) {
-            return ONES[n];
+        if (n < 20L) {
+            return ONES[(int) n];
         }
-        if (n < 100) {
-            int tens = n / 10;
-            int ones = n % 10;
+        if (n < 100L) {
+            int tens = (int) (n / 10L);
+            int ones = (int) (n % 10L);
             if (ones == 0) {
                 return TENS[tens];
             }
             String unit = ones == 1 ? "ein" : ONES[ones];
             return unit + "und" + TENS[tens];
         }
-        if (n < 1000) {
-            int hundreds = n / 100;
-            int remainder = n % 100;
+        if (n < 1000L) {
+            int hundreds = (int) (n / 100L);
+            long remainder = n % 100L;
             String head = hundreds == 1 ? "einhundert" : ONES[hundreds] + "hundert";
-            if (remainder == 0) {
+            if (remainder == 0L) {
                 return head;
             }
             return head + cardinal(remainder, feminine, beforeNoun);
         }
-        if (n < 1_000_000) {
-            int thousands = n / 1000;
-            int remainder = n % 1000;
-            String head = thousands == 1
+        if (n < 1_000_000L) {
+            long thousands = n / 1000L;
+            long remainder = n % 1000L;
+            String head = thousands == 1L
                     ? "eintausend"
                     : cardinal(thousands, false, true) + "tausend";
-            if (remainder == 0) {
+            if (remainder == 0L) {
                 return head;
             }
             return head + cardinal(remainder, feminine, beforeNoun);
         }
-        if (n < 1_000_000_000) {
-            int millions = n / 1_000_000;
-            int remainder = n % 1_000_000;
-            String head = millions == 1
+        if (n < 1_000_000_000L) {
+            long millions = n / 1_000_000L;
+            long remainder = n % 1_000_000L;
+            String head = millions == 1L
                     ? "eine Million"
                     : cardinal(millions, false, true) + " Millionen";
-            if (remainder == 0) {
+            if (remainder == 0L) {
                 return head;
             }
             return head + " " + cardinal(remainder, feminine, beforeNoun);
         }
         if (n < 1_000_000_000_000L) {
-            long billions = (long) n / 1_000_000_000L;
-            int remainder = (int) ((long) n % 1_000_000_000L);
-            String head = billions == 1
+            long billions = n / 1_000_000_000L;
+            long remainder = n % 1_000_000_000L;
+            String head = billions == 1L
                     ? "eine Milliarde"
-                    : cardinal((int) billions, false, true) + " Milliarden";
-            if (remainder == 0) {
+                    : cardinal(billions, false, true) + " Milliarden";
+            if (remainder == 0L) {
                 return head;
             }
             return head + " " + cardinal(remainder, feminine, beforeNoun);
         }
-        StringBuilder out = new StringBuilder();
-        String digits = Integer.toString(n);
-        for (int i = 0; i < digits.length(); i++) {
-            if (i > 0) {
-                out.append(' ');
-            }
-            out.append(ONES[digits.charAt(i) - '0']);
-        }
-        return out.toString();
+        return speakDigits(Long.toString(n));
     }
 
     private static String yearWords(int n) {
@@ -760,19 +790,12 @@ public final class TinyVocaNormalizer {
     }
 
     private static String decimalWords(String integerPart, String fractionPart) {
-        String lead = cardinal(Integer.parseInt(integerPart), false, false);
+        String lead = cardinalDigits(integerPart, false, false);
         String tail;
         if (fractionPart.length() <= 2 && !fractionPart.startsWith("0")) {
             tail = cardinal(Integer.parseInt(fractionPart), false, false);
         } else {
-            StringBuilder joined = new StringBuilder();
-            for (int i = 0; i < fractionPart.length(); i++) {
-                if (i > 0) {
-                    joined.append(' ');
-                }
-                joined.append(ONES[fractionPart.charAt(i) - '0']);
-            }
-            tail = joined.toString();
+            tail = speakDigits(fractionPart);
         }
         return lead + " Komma " + tail;
     }

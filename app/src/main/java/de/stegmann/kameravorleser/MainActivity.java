@@ -84,6 +84,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String THORSTEN_ENGINE = "com.k2fsa.sherpa.onnx.tts.engine";
     private static final String THORSTEN_SETUP = "thorstenEngineConfiguredV1";
     private static final String THORSTEN_DOWNLOAD = "https://k2-fsa.github.io/sherpa/onnx/tts/apk-engine.html";
+    private static final String TINYVOCA_ENGINE = "de.stegmann.kameravorleser.tinyvoca";
+    private static final String TINYVOCA_SETUP = "tinyVocaConfiguredV1";
+    private static final String KEY_TINYVOCA_VOICE = "tinyVocaVoiceV1";
 
     // OCR & Text-Erkennungs-Schwellwerte
     private static final int MIN_SPEAKER_NAME_LENGTH = 2;
@@ -116,6 +119,7 @@ public class MainActivity extends AppCompatActivity {
     private TextRecognizer textRecognizer;
     private TextToSpeech textToSpeech;
     private CloudSpeechPlayer cloudPlayer;
+    private TinyVocaSpeechPlayer tinyVocaPlayer;
     private CloudCredentials cloudCredentials;
     private boolean cloudSpeechEnabled;
     private String fishKey = "", googleKey = "";
@@ -123,6 +127,8 @@ public class MainActivity extends AppCompatActivity {
     private String interruptedDialogueKey;
     private final VoiceAssignments cloudFishAssignments = new VoiceAssignments();
     private final VoiceAssignments cloudGoogleAssignments = new VoiceAssignments();
+    private final VoiceAssignments tinyVocaAssignments = new VoiceAssignments();
+    private String selectedTinyVocaVoice = TinyVocaVoiceCatalog.DEFAULT_VOICE;
     private volatile boolean ttsReady = false;
     private volatile boolean paused = false;
     private volatile boolean foreground = false;
@@ -253,6 +259,14 @@ public class MainActivity extends AppCompatActivity {
                 finishSpeech(id, failed, partiallyPlayed);
             }
         });
+        tinyVocaPlayer = new TinyVocaSpeechPlayer(this, new TinyVocaSpeechPlayer.Listener() {
+            @Override public void status(String id, String message) {
+                if (foreground && !destroyed && speechQueue.contains(id)) showStatus(message, true);
+            }
+            @Override public void finished(String id, boolean failed, boolean partiallyPlayed) {
+                finishSpeech(id, failed, partiallyPlayed);
+            }
+        });
         new Thread(() -> {
             StoryAudioIndex loaded = StoryAudioIndex.load(new java.io.File(getFilesDir(), "story-pack"));
             if (!destroyed) {
@@ -265,18 +279,34 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         loadDialogueHistory(prefs);
         // Einmaliger Wechsel auch für bestehende Installationen; spätere manuelle Wahl bleibt erhalten.
-        if (!prefs.getBoolean(THORSTEN_SETUP, false)) {
+        boolean hadThorstenSetup = prefs.getBoolean(THORSTEN_SETUP, false);
+        boolean hadCloudSetup = prefs.getBoolean("cloudSpeechConfiguredV1", false);
+        if (!hadThorstenSetup) {
             prefs.edit().putString("speechEngine", THORSTEN_ENGINE)
                     .putString("speechVoice:" + THORSTEN_ENGINE, "")
                     .putBoolean("characterEffects", false).putBoolean(THORSTEN_SETUP, true).apply();
         }
-        if (!prefs.getBoolean("cloudSpeechConfiguredV1", false)) {
+        if (!hadCloudSetup) {
             prefs.edit().putBoolean("cloudSpeechConfiguredV1", true)
-                    .putBoolean("cloudSpeechEnabled", true).putBoolean("characterEffects", true).apply();
+                    .putBoolean("cloudSpeechEnabled", false)
+                    .putBoolean(TINYVOCA_SETUP, true)
+                    .putString("speechEngine", TINYVOCA_ENGINE)
+                    .putBoolean("characterEffects", true).apply();
+        } else if (!prefs.getBoolean(TINYVOCA_SETUP, false)
+                && prefs.getBoolean("cloudSpeechEnabled", false)) {
+            prefs.edit().putBoolean(TINYVOCA_SETUP, true)
+                    .putBoolean("cloudSpeechEnabled", false)
+                    .putString("speechEngine", TINYVOCA_ENGINE)
+                    .putBoolean("characterEffects", true).apply();
         }
         CloudVoiceSettings.migrate(prefs);
         restoreCloudAssignments(prefs, "cloudFishAssignments", cloudFishAssignments);
         restoreCloudAssignments(prefs, "cloudGoogleAssignments", cloudGoogleAssignments);
+        restoreCloudAssignments(prefs, "tinyVocaAssignments", tinyVocaAssignments);
+        selectedTinyVocaVoice = prefs.getString(KEY_TINYVOCA_VOICE, TinyVocaVoiceCatalog.DEFAULT_VOICE);
+        if (!TinyVocaVoiceCatalog.isCleanVoice(selectedTinyVocaVoice)) {
+            selectedTinyVocaVoice = TinyVocaVoiceCatalog.DEFAULT_VOICE;
+        }
         soundsEnabled = prefs.getBoolean(KEY_SOUNDS_ENABLED, true);
         speechRate = prefs.getFloat("speechRate", 1.0f);
         volume = prefs.getFloat("volume", 0.8f);
@@ -374,6 +404,7 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences cloudPrefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         cloudSpeechEnabled = cloudPrefs.getBoolean("cloudSpeechEnabled", true);
         if (cloudSpeechEnabled) {
+            if (tinyVocaPlayer != null) tinyVocaPlayer.releaseSynthesizer();
             try {
                 String[] keys = cloudCredentials.read();
                 fishKey = keys[0]; googleKey = keys[1];
@@ -388,6 +419,20 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception error) { showStatus("Cloud-Zugänge unter STIMME prüfen", false); }
             return;
         }
+        if (TINYVOCA_ENGINE.equals(engine)) {
+            showStatus("Kartoffel TinyVoca wird geladen …", true);
+            tinyVocaPlayer.warmup((ready, errorMessage) -> {
+                if (destroyed || generation != speechGeneration) return;
+                ttsReady = ready;
+                if (ready) {
+                    showStatus(paused ? "Pausiert" : "Kartoffel TinyVoca bereit · 73 Stimmen offline", true);
+                } else {
+                    showStatus("TinyVoca nicht verfügbar: " + errorMessage, false);
+                }
+            });
+            return;
+        }
+        if (tinyVocaPlayer != null) tinyVocaPlayer.releaseSynthesizer();
         // Der Android-Konstruktor kann bei fehlendem Paket sonst auf die Systemengine ausweichen.
         if (!engine.isEmpty() && installedEngines().stream().noneMatch(info -> info.name.equals(engine))) {
             showStatus(engine.equals(THORSTEN_ENGINE)
@@ -403,42 +448,93 @@ public class MainActivity extends AppCompatActivity {
                 }), engine.isEmpty() ? null : engine);
     }
 
+    private boolean isTinyVocaActive() {
+        return !cloudSpeechEnabled && TINYVOCA_ENGINE.equals(selectedEngine);
+    }
+
     private void showSpeechSettings() {
         invalidateAnalysis();
         stopSpeech();
-        String[] choices = {"Fish Audio + Google-Backup einrichten", "Probehören: Umlaute und Sprecherwechsel",
-                "Figureneffekte: " + (characterEffects ? "EIN" : "AUS"), "Normales Sprechtempo (1,0×)",
-                "Lokale Sprachengine auswählen", "Deutsche Offline-Stimme auswählen", "Thorsten einrichten / aktivieren",
-                "Story-Zone: Pokopia / Weitere Spiele (unteres Drittel)"};
+        String[] choices = {
+                "Kartoffel TinyVoca (Offline, 73 Stimmen) aktivieren",
+                "TinyVoca-Grundstimme auswählen (" + selectedTinyVocaVoice + ")",
+                "Fish Audio + Google-Backup einrichten",
+                "Probehören: Umlaute und Sprecherwechsel",
+                "Figureneffekte: " + (characterEffects ? "EIN" : "AUS"),
+                "Normales Sprechtempo (1,0×)",
+                "Lokale Sprachengine auswählen",
+                "Deutsche Offline-Stimme auswählen",
+                "Thorsten einrichten / aktivieren",
+                "Story-Zone: Pokopia / Weitere Spiele (unteres Drittel)"
+        };
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Sprachausgabe")
                 .setItems(choices, (d, which) -> {
                     if (which == 0) {
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                                .putBoolean("cloudSpeechEnabled", false)
+                                .putString("speechEngine", TINYVOCA_ENGINE)
+                                .putBoolean(TINYVOCA_SETUP, true).apply();
+                        startSpeechEngine(TINYVOCA_ENGINE);
+                    } else if (which == 1) {
+                        showTinyVocaVoicePicker();
+                    } else if (which == 2) {
                         showSpeechDialog(CloudSpeechSettingsDialog.create(this,
                                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE), cloudCredentials, () -> {
                                     nextCloudAttemptAt = 0;
                                     startSpeechEngine(selectedEngine);
                                 }));
-                    } else if (which == 1) previewVoices();
-                    else if (which == 2) {
+                    } else if (which == 3) previewVoices();
+                    else if (which == 4) {
                         characterEffects = !characterEffects;
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                                 .putBoolean("characterEffects", characterEffects).apply();
                         cachedSpeaker = "";
                         voiceSelection.reset();
                         showStatus(characterEffects ? "Figureneffekte eingeschaltet" : "Figureneffekte ausgeschaltet", true);
-                    } else if (which == 3) {
+                    } else if (which == 5) {
                         speechRate = 1f;
                         ((SeekBar) findViewById(R.id.speedSeekBar)).setProgress(25);
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putFloat("speechRate", 1f).apply();
                         cachedSpeaker = "";
                         showStatus("Sprechtempo auf 1,0× gesetzt", true);
-                    } else if (which == 4) showEnginePicker();
-                    else if (which == 5) showVoicePicker();
-                    else if (which == 6) showGameProfilePicker();
-                    else setupThorsten();
+                    } else if (which == 6) showEnginePicker();
+                    else if (which == 7) {
+                        if (isTinyVocaActive()) showTinyVocaVoicePicker();
+                        else showVoicePicker();
+                    } else if (which == 8) setupThorsten();
+                    else showGameProfilePicker();
                 }).setNegativeButton("Schließen", null).create();
         showSpeechDialog(dialog);
+    }
+
+    private void showTinyVocaVoicePicker() {
+        List<String> voices = TinyVocaVoiceCatalog.cleanVoices();
+        String[] labels = new String[voices.size()];
+        int checked = 0;
+        for (int i = 0; i < voices.size(); i++) {
+            String voice = voices.get(i);
+            labels[i] = TinyVocaVoiceCatalog.labelFor(voice);
+            if (voice.equals(selectedTinyVocaVoice)) checked = i;
+        }
+        showSpeechDialog(new AlertDialog.Builder(this)
+                .setTitle("TinyVoca-Grundstimme (73 Stimmen offline)")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    stopSpeech();
+                    selectedTinyVocaVoice = voices.get(which);
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                            .putString(KEY_TINYVOCA_VOICE, selectedTinyVocaVoice)
+                            .putBoolean("cloudSpeechEnabled", false)
+                            .putString("speechEngine", TINYVOCA_ENGINE)
+                            .putBoolean(TINYVOCA_SETUP, true).apply();
+                    cachedSpeaker = "";
+                    if (!isTinyVocaActive()) {
+                        startSpeechEngine(TINYVOCA_ENGINE);
+                    } else {
+                        showStatus("TinyVoca-Grundstimme: " + selectedTinyVocaVoice, true);
+                    }
+                    dialog.dismiss();
+                }).setNegativeButton("Abbrechen", null).create());
     }
 
     private void showGameProfilePicker() {
@@ -496,19 +592,20 @@ public class MainActivity extends AppCompatActivity {
     private void showEnginePicker() {
         List<TextToSpeech.EngineInfo> engines = installedEngines();
         engines.sort(Comparator.comparing(info -> info.label));
-        String[] labels = new String[engines.size() + 1];
-        labels[0] = "Android-Standard";
-        int checked = selectedEngine.isEmpty() ? 0 : -1;
+        String[] labels = new String[engines.size() + 2];
+        labels[0] = "Kartoffel TinyVoca (integriert, 73 Stimmen offline)";
+        labels[1] = "Android-Standard";
+        int checked = TINYVOCA_ENGINE.equals(selectedEngine) ? 0 : (selectedEngine.isEmpty() ? 1 : -1);
         for (int i = 0; i < engines.size(); i++) {
-            labels[i + 1] = engines.get(i).label;
-            if (engines.get(i).name.equals(selectedEngine)) checked = i + 1;
+            labels[i + 2] = engines.get(i).label;
+            if (engines.get(i).name.equals(selectedEngine)) checked = i + 2;
         }
-        showSpeechDialog(new AlertDialog.Builder(this).setTitle("Installierte Sprachengines")
+        showSpeechDialog(new AlertDialog.Builder(this).setTitle("Lokale Sprachengines")
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    String engine = which == 0 ? "" : engines.get(which - 1).name;
+                    String engine = which == 0 ? TINYVOCA_ENGINE : (which == 1 ? "" : engines.get(which - 2).name);
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                            .putString("speechEngine", engine).apply();
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("cloudSpeechEnabled", false).apply();
+                            .putString("speechEngine", engine)
+                            .putBoolean("cloudSpeechEnabled", false).apply();
                     startSpeechEngine(engine);
                     dialog.dismiss();
                 }).setNegativeButton("Abbrechen", null).create());
@@ -554,6 +651,10 @@ public class MainActivity extends AppCompatActivity {
     private void previewVoice(String speaker, String text, boolean first) {
         if (cloudSpeechEnabled) {
             if (!submitCloudSpeech(text, speaker, first ? "preview:first" : "preview:last")) previewSpeech = false;
+            return;
+        }
+        if (isTinyVocaActive()) {
+            if (!submitTinyVocaSpeech(text, speaker, first ? "preview:first" : "preview:last")) previewSpeech = false;
             return;
         }
         applyVoiceForSpeaker(speaker);
@@ -612,6 +713,7 @@ public class MainActivity extends AppCompatActivity {
         }
         // Vor stop() entwerten: Engines dürfen sofort oder später zurückrufen.
         if (cloudPlayer != null) cloudPlayer.stop();
+        if (tinyVocaPlayer != null) tinyVocaPlayer.stop();
         if (textToSpeech != null) textToSpeech.stop();
     }
 
@@ -1175,6 +1277,14 @@ public class MainActivity extends AppCompatActivity {
             dialogueHistory.begin(key);
             return true;
         }
+        if (isTinyVocaActive()) {
+            if (speechQueue.size() > 0 && !normalize(speaker).equals(cachedSpeaker)) stopSpeech();
+            String key = DialogueHistory.key(speaker, dialogueKey);
+            if (!submitTinyVocaSpeech(text, speaker, key)) return false;
+            playNewTextSound();
+            dialogueHistory.begin(key);
+            return true;
+        }
         // Aussprache-Wörterbuch anwenden
         String corrected = PronunciationDictionary.apply(text);
 
@@ -1210,6 +1320,28 @@ public class MainActivity extends AppCompatActivity {
         }
         dialogueHistory.begin(DialogueHistory.key(speaker, dialogueKey));
         return true;
+    }
+
+    private boolean submitTinyVocaSpeech(String text, String speaker, String historyKey) {
+        String speakerKey = normalize(speaker);
+        if (!speakerKey.equals(previousSpeaker) && !previousSpeaker.isEmpty()) {
+            playSpeakerChangeSound();
+        }
+        previousSpeaker = speakerKey;
+
+        VoiceProfile profile = voiceProfileFor(speakerKey);
+        String voice = TinyVocaVoiceCatalog.choose(speaker, characterEffects,
+                selectedTinyVocaVoice, tinyVocaAssignments, profile.voiceSlot);
+        String spokenText = PronunciationDictionary.addNaturalPauses(PronunciationDictionary.apply(text));
+        boolean accepted = speechQueue.submit(historyKey, id ->
+                tinyVocaPlayer.speak(id, spokenText, voice, speechRate, volume));
+        if (accepted) {
+            cachedSpeaker = speakerKey;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putString("tinyVocaAssignments", new org.json.JSONObject(tinyVocaAssignments.snapshot()).toString())
+                    .apply();
+        }
+        return accepted;
     }
 
     private boolean submitCloudSpeech(String text, String speaker, String historyKey) {
@@ -1679,6 +1811,11 @@ public class MainActivity extends AppCompatActivity {
 
     private String voiceProfileLabel(VoiceProfile profile) {
         if (cloudSpeechEnabled) return characterEffects ? "FIGURENSTIMME · FISH / CHIRP" : "FISH / CHIRP";
+        if (isTinyVocaActive()) {
+            String voice = TinyVocaVoiceCatalog.peek(currentSpeaker, characterEffects,
+                    selectedTinyVocaVoice, tinyVocaAssignments, profile.voiceSlot);
+            return (characterEffects ? "FIGURENSTIMME · TINYVOCA (" : "TINYVOCA (") + voice + ")";
+        }
         if (!characterEffects) return "ORIGINALSTIMME";
         float pitch = SpeakerVoice.pitch(normalize(currentSpeaker), profile.pitch, true);
         if (pitch <= 0.88f) return "SEHR TIEF";
@@ -1801,7 +1938,7 @@ public class MainActivity extends AppCompatActivity {
         foreground = true;
         hideSystemBars();
         // Nach externer Installation ohne Activity-Neustart die gewünschte Engine erneut versuchen.
-        if (!cloudSpeechEnabled && textToSpeech == null && !selectedEngine.isEmpty()
+        if (!cloudSpeechEnabled && !TINYVOCA_ENGINE.equals(selectedEngine) && textToSpeech == null && !selectedEngine.isEmpty()
                 && installedEngines().stream().anyMatch(info -> info.name.equals(selectedEngine))) {
             startSpeechEngine(selectedEngine);
         }
@@ -1945,6 +2082,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         stopSpeech();
         if (cloudPlayer != null) cloudPlayer.close();
+        if (tinyVocaPlayer != null) tinyVocaPlayer.close();
         if (textToSpeech != null) textToSpeech.shutdown();
         if (textRecognizer != null && !ocrBusy.get()) textRecognizer.close();
         if (cameraExecutor != null) cameraExecutor.shutdown();

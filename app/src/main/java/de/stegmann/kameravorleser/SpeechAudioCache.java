@@ -53,12 +53,8 @@ final class SpeechAudioCache {
     synchronized File lookup(CloudSpeechRequest request) {
         if (request == null || directory == null || !directory.isDirectory()) return null;
         if (!request.fishVoice.isEmpty()) {
-            File wav = new File(directory, keyFor("fish", request.fishVoice,
-                    request.direction, request.speed, request.text) + ".wav");
-            if (wav.isFile() && wav.length() > WAV_HEADER_BYTES) {
-                wav.setLastModified(System.currentTimeMillis());
-                return wav;
-            }
+            File wav = lookupWav("fish", request.fishVoice, request.direction, request.speed, request.text);
+            if (wav != null) return wav;
         }
         if (!request.googleVoice.isEmpty()) {
             File mp3 = new File(directory, keyFor("google", request.googleVoice,
@@ -67,6 +63,20 @@ final class SpeechAudioCache {
                 mp3.setLastModified(System.currentTimeMillis());
                 return mp3;
             }
+        }
+        return null;
+    }
+
+    synchronized File lookupWav(String provider, String voice, String direction, float speed, String text) {
+        if (provider == null || provider.isEmpty() || voice == null || voice.isEmpty()
+                || text == null || text.trim().isEmpty()
+                || directory == null || !directory.isDirectory()) {
+            return null;
+        }
+        File wav = new File(directory, keyFor(provider, voice, direction, speed, text) + ".wav");
+        if (wav.isFile() && wav.length() > WAV_HEADER_BYTES) {
+            wav.setLastModified(System.currentTimeMillis());
+            return wav;
         }
         return null;
     }
@@ -98,14 +108,22 @@ final class SpeechAudioCache {
     }
 
     PcmRecorder openFishRecorder(CloudSpeechRequest request) {
-        if (request == null || request.fishVoice.isEmpty() || directory == null) return null;
+        if (request == null || request.fishVoice.isEmpty()) return null;
+        return openWavRecorder("fish", request.fishVoice, request.direction, request.speed, request.text);
+    }
+
+    PcmRecorder openWavRecorder(String provider, String voice, String direction, float speed, String text) {
+        if (provider == null || provider.isEmpty() || voice == null || voice.isEmpty()
+                || text == null || text.trim().isEmpty() || directory == null) {
+            return null;
+        }
         if (!ensureDirectory()) return null;
-        String key = keyFor("fish", request.fishVoice, request.direction, request.speed, request.text);
+        String key = keyFor(provider, voice, direction, speed, text);
         File target = new File(directory, key + ".wav");
         File temp = null;
         RandomAccessFile raf = null;
         try {
-            temp = File.createTempFile("tmp-f-", ".wav.part", directory);
+            temp = File.createTempFile("tmp-w-", ".wav.part", directory);
             raf = new RandomAccessFile(temp, "rw");
             raf.write(wavHeader(CloudSpeechRequest.FISH_SAMPLE_RATE, 1, 16, 0L));
             return new PcmRecorder(this, temp, target, raf);

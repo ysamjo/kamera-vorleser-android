@@ -279,7 +279,7 @@ public final class TinyVocaSymbols {
             }
         }
         if (!pronounceable) {
-            throw new IllegalArgumentException("the text has nothing to pronounce");
+            throw new NothingToPronounceException("the text has nothing to pronounce");
         }
         String[] symbolArray = symbols.toArray(new String[0]);
         long[] ids = new long[symbolArray.length];
@@ -289,5 +289,11 @@ public final class TinyVocaSymbols {
             stressArray[i] = stress.get(i);
         }
         return new Phonemized(symbolArray, ids, stressArray, unknown.toArray(new String[0]));
+    }
+
+    public static final class NothingToPronounceException extends IllegalArgumentException {
+        public NothingToPronounceException(String message) {
+            super(message);
+        }
     }
 }
