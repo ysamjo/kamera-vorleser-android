@@ -50,5 +50,9 @@ dependencies {
 
     // Das OCR-Modell ist in der App enthalten: sofort einsatzbereit, auch offline.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // Kartoffel-TinyVoca-v0.4 Offline-TTS (73 deutsche Stimmen) läuft lokal via ONNX Runtime.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
 }
 
