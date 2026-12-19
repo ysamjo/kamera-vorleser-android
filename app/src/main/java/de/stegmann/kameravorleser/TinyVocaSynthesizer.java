@@ -53,7 +53,14 @@ final class TinyVocaSynthesizer implements Closeable {
         File g2pJson = new File(dizioneDir, "g2p.json");
         File lexiconFile = new File(modelDir, "lexicon.dlex");
 
-        this.env = OrtEnvironment.getEnvironment();
+        OrtEnvironment resolvedEnv;
+        try {
+            resolvedEnv = OrtEnvironment.getEnvironment();
+        } catch (LinkageError | RuntimeException error) {
+            // Fehlende oder inkompatible ONNX-Runtime darf nicht als Error entkommen.
+            throw new IOException("TinyVoca ONNX Runtime nicht verfügbar", error);
+        }
+        this.env = resolvedEnv;
         OrtSession enc = null;
         OrtSession dec = null;
         OrtSession voc = null;

@@ -292,12 +292,6 @@ public class MainActivity extends AppCompatActivity {
                     .putBoolean(TINYVOCA_SETUP, true)
                     .putString("speechEngine", TINYVOCA_ENGINE)
                     .putBoolean("characterEffects", true).apply();
-        } else if (!prefs.getBoolean(TINYVOCA_SETUP, false)
-                && prefs.getBoolean("cloudSpeechEnabled", false)) {
-            prefs.edit().putBoolean(TINYVOCA_SETUP, true)
-                    .putBoolean("cloudSpeechEnabled", false)
-                    .putString("speechEngine", TINYVOCA_ENGINE)
-                    .putBoolean("characterEffects", true).apply();
         }
         CloudVoiceSettings.migrate(prefs);
         restoreCloudAssignments(prefs, "cloudFishAssignments", cloudFishAssignments);
@@ -640,6 +634,7 @@ public class MainActivity extends AppCompatActivity {
     private void previewVoices() {
         if (!ttsReady || !foreground) {
             showStatus(cloudSpeechEnabled ? "Bitte zuerst Fish / Google unter STIMME einrichten"
+                    : isTinyVocaActive() ? "TinyVoca wird noch geladen – bitte kurz warten"
                     : "Bitte zuerst eine deutsche Offline-Stimme auswählen", false);
             return;
         }

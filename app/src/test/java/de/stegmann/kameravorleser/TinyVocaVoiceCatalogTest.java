@@ -60,6 +60,26 @@ public class TinyVocaVoiceCatalogTest {
     }
 
     @Test
+    public void peekMatchesChooseWhenPreferredSlotIsAlreadyTaken() {
+        VoiceAssignments assignments = new VoiceAssignments();
+        assignments.put("AndereFigur", "m22"); // FALLBACK_POOL-Slot 3 ist belegt.
+        String peeked = TinyVocaVoiceCatalog.peek("NeueFigur", true, "m10", assignments, 3);
+        String chosen = TinyVocaVoiceCatalog.choose("NeueFigur", true, "m10", assignments, 3);
+        assertEquals(chosen, peeked);
+        assertTrue(TinyVocaVoiceCatalog.isCleanVoice(peeked));
+        assertNotEquals("m22", peeked);
+    }
+
+    @Test
+    public void peekMatchesChooseForCuratedRolesAndBaseVoice() {
+        VoiceAssignments assignments = new VoiceAssignments();
+        assertEquals("f13", TinyVocaVoiceCatalog.peek("Pikachu", true, "m10", assignments, 0));
+        assertEquals("f13", TinyVocaVoiceCatalog.choose("Pikachu", true, "m10", assignments, 0));
+        assertEquals("f01", TinyVocaVoiceCatalog.peek("Erzähler", false, "f01", assignments, 0));
+        assertEquals("f01", TinyVocaVoiceCatalog.choose("Erzähler", false, "f01", assignments, 0));
+    }
+
+    @Test
     public void speakerIndicesMatchConfigOrdering() {
         assertEquals(0, TinyVocaVoiceCatalog.speakerIndex("f01"));
         assertEquals(33, TinyVocaVoiceCatalog.speakerIndex("m10"));

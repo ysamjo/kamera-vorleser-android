@@ -162,8 +162,21 @@ final class TinyVocaVoiceCatalog {
 
         if (assignments != null) {
             String key = TextRules.normalize(speaker == null ? "" : speaker);
-            String existing = assignments.snapshot().get(key);
-            if (isCleanVoice(existing)) return existing;
+            Map<String, String> assigned = assignments.snapshot();
+            String existing = assigned.get(key);
+            if (FALLBACK_POOL.contains(existing)) return existing;
+            String preferred = FALLBACK_POOL.get(Math.floorMod(fallbackSlot, FALLBACK_POOL.size()));
+            if (!assigned.containsValue(preferred)) return preferred;
+            String best = preferred;
+            int least = Integer.MAX_VALUE;
+            for (String voice : FALLBACK_POOL) {
+                int uses = 0;
+                for (Map.Entry<String, String> entry : assigned.entrySet()) {
+                    if (!entry.getKey().equals(key) && voice.equals(entry.getValue())) uses++;
+                }
+                if (uses < least) { best = voice; least = uses; }
+            }
+            return best;
         }
         return FALLBACK_POOL.get(Math.floorMod(fallbackSlot, FALLBACK_POOL.size()));
     }

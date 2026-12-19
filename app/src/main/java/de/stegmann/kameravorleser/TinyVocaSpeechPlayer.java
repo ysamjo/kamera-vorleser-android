@@ -92,7 +92,7 @@ final class TinyVocaSpeechPlayer {
                 main.post(() -> {
                     if (!closed) callback.onResult(true, null);
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 Log.w("PokopiaTts", "TinyVoca-Start fehlgeschlagen", error);
                 String msg = error.getMessage() == null ? "Modell konnte nicht geladen werden" : error.getMessage();
                 main.post(() -> {
@@ -116,7 +116,7 @@ final class TinyVocaSpeechPlayer {
     }
 
     boolean speak(String id, String text, String voiceName, float speed, float volume) {
-        if (closed || text == null || text.trim().isEmpty()
+        if (closed || !isSupportedOnDevice() || text == null || text.trim().isEmpty()
                 || pending.size() + (active == null ? 0 : 1) >= 2) {
             return false;
         }
@@ -183,7 +183,7 @@ final class TinyVocaSpeechPlayer {
                         finish(item, failed);
                     }
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
                 if (item.cancelled.get()) return;
                 Log.w("PokopiaTts", "TinyVoca-Ausgabe fehlgeschlagen", error);
                 main.post(() -> {

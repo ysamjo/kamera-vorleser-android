@@ -74,7 +74,7 @@ public final class TinyVocaNormalizer {
     private static final Pattern TIME_WITH_UHR = Pattern.compile(
             WB_START + "([0-2]?\\d)[:.]([0-5]\\d)\\s*Uhr" + WB_END);
     private static final Pattern TIME = Pattern.compile(
-            WB_START + "([0-2]?\\d):([0-5]\\d)" + WB_END);
+            WB_START + "([0-2]?\\d):([0-5]\\d)" + WB_END + "(?!:)");
     private static final Pattern CURRENCY_AFTER = Pattern.compile(
             "(\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,(\\d{1,2}))?\\s*"
                     + "(€|\\$|£|¥|" + WB_START + "(?:EUR|USD|GBP|CHF|JPY)" + WB_END + ")");
@@ -96,7 +96,7 @@ public final class TinyVocaNormalizer {
     private static final Pattern THOUSANDS = Pattern.compile(
             WB_START + "\\d{1,3}(?:\\.\\d{3})+" + WB_END);
     private static final Pattern DECIMAL = Pattern.compile(
-            "(-)?(\\d+),(\\d+)" + WB_END);
+            "(?<![\\p{L}\\p{N}_.])(-)?(\\d{1,3}(?:\\.\\d{3})+|\\d+),(\\d+)" + WB_END);
     private static final Pattern INTEGER = Pattern.compile(
             "(?<![\\p{L}\\p{N}_])(-)?(\\d+)" + WB_END);
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
@@ -212,8 +212,8 @@ public final class TinyVocaNormalizer {
         text = replace(NUMBER_RANGE, text, this::replaceNumberRange);
         text = replace(ORDINAL, text, this::replaceOrdinal);
         text = replace(YEARS, text, this::replaceYears);
-        text = replace(THOUSANDS, text, this::replaceThousands);
         text = replace(DECIMAL, text, this::replaceDecimal);
+        text = replace(THOUSANDS, text, this::replaceThousands);
         text = replace(INTEGER, text, this::replaceInteger);
 
         for (Map.Entry<String, String> entry : SYMBOL_WORDS.entrySet()) {
@@ -626,7 +626,7 @@ public final class TinyVocaNormalizer {
 
     private String replaceDecimal(Matcher matcher) {
         String negative = matcher.group(1) != null ? "minus " : "";
-        return negative + decimalWords(matcher.group(2), matcher.group(3));
+        return negative + decimalWords(matcher.group(2).replace(".", ""), matcher.group(3));
     }
 
     private String replaceInteger(Matcher matcher) {
