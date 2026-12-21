@@ -100,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
     private static final float STORY_GAP_MAX_HORIZONTAL_RATIO = 0.25f; // Max horizontaler Abstand: 25%
 
     private PreviewView previewView;
-    private volatile int previewWidth, previewHeight;
+    private volatile Size previewSize = new Size(0, 0);
     private TextView statusText;
     private TextView speakerText;
     private TextView recognizedText;
@@ -232,13 +232,10 @@ public class MainActivity extends AppCompatActivity {
         });
 
         previewView = findViewById(R.id.previewView);
-        previewWidth = previewView.getWidth();
-        previewHeight = previewView.getHeight();
+        previewSize = new Size(previewView.getWidth(), previewView.getHeight());
         previewView.addOnLayoutChangeListener((v, left, top, right, bottom,
-                oldLeft, oldTop, oldRight, oldBottom) -> {
-            previewWidth = right - left;
-            previewHeight = bottom - top;
-        });
+                oldLeft, oldTop, oldRight, oldBottom) ->
+                previewSize = new Size(right - left, bottom - top));
         statusText = findViewById(R.id.statusText);
         speakerText = findViewById(R.id.speakerText);
         recognizedText = findViewById(R.id.recognizedText);
@@ -1149,8 +1146,9 @@ public class MainActivity extends AppCompatActivity {
         }
         float cx = frameWidth > 0 ? box.centerX() / (float) frameWidth : -1f;
         float cy = box.centerY() / (float) frameHeight;
+        Size view = previewSize;
         float vy = PreviewCoordinates.toPreviewFraction(
-                cx, cy, frameWidth, frameHeight, previewWidth, previewHeight)[1];
+                cx, cy, frameWidth, frameHeight, view.getWidth(), view.getHeight())[1];
         if (samples.length() > 0) samples.append("; ");
         samples.append(String.format(Locale.ROOT, "cx=%.2f cy=%.2f vy=%.2f surf=%s txt=\"%s\"",
                 cx, cy, vy, surface, clipLog(visible, 28)));
@@ -1613,13 +1611,16 @@ public class MainActivity extends AppCompatActivity {
 
     private boolean isInStoryRegion(Rect box, int frameWidth, int frameHeight) {
         if (box == null || frameWidth <= 0 || frameHeight <= 0) return false;
+        Size view = previewSize;
+        int viewWidth = view.getWidth();
+        int viewHeight = view.getHeight();
         float[] viewCenter = PreviewCoordinates.toPreviewFraction(
                 box.centerX() / (float) frameWidth, box.centerY() / (float) frameHeight,
-                frameWidth, frameHeight, previewWidth, previewHeight);
+                frameWidth, frameHeight, viewWidth, viewHeight);
         if (gameProfile.inZone(viewCenter[0], viewCenter[1])) return true;
         float[] viewBottom = PreviewCoordinates.toPreviewFraction(
                 box.centerX() / (float) frameWidth, box.bottom / (float) frameHeight,
-                frameWidth, frameHeight, previewWidth, previewHeight);
+                frameWidth, frameHeight, viewWidth, viewHeight);
         return gameProfile.inZone(viewBottom[0], viewBottom[1]);
     }
 
