@@ -1,5 +1,14 @@
 # Umsetzung und Validierung
 
+## 21.12.2026 · Story-Zone-Mapping (`fillCenter`), dynamisches `aboveY` & OCR-Diagnose-Logging (KAV-09 / KAV-16)
+
+- **Gerätebefund auf dem Pixel 10 Pro (`2410×1080`, `2.23:1`, TinyVoca aktiv):** `Probehören` synthetisierte und spielte beide Test-WAVs erfolgreich lokal ab (`files/tinyvoca-cache/`), während echte Pokopia-Dialoge (`Zirpeise`, `Gierspenst`, `Dieses Habitat …`) im `1280×720`-Analysebild bei `cy = 0.68–0.73` lagen und wegen des vertikalen `PreviewView.FILL_CENTER`-Crops gegen `minCenterY = 0.74` als `outside` verworfen wurden.
+- **Umsetzung:**
+  - `PreviewCoordinates.toPreviewFraction(...)` bildet `ImageAnalysis`-Koordinaten über `FILL_CENTER` exakt auf sichtbare `PreviewView`-Koordinaten ab; `MainActivity` hält die Preview-Größe thread-safe als atomaren `volatile Size`-Snapshot (`OnLayoutChangeListener`) und prüft Zentrum sowie Zeilenunterkante gegen `gameProfile.inZone(...)`.
+  - `BubbleAppearance.sampleRegion(...)` setzt `aboveY` dynamisch oberhalb der Zeile (`Math.min(0.68*h, Math.max(0, top - Math.max(3*lineHeight, 0.09*h)))`), damit höher liegende Dialogzeilen ihren Kontrast oberhalb der Blase messen; alle 16:9-Referenz-Fixtures bleiben unverändert (`aboveY = 734`).
+  - Kompaktes lokales `Log.d`/`Log.i`/`Log.w` unter Tag `"PokopiaTts"` für OCR-Filter, Skip-Gründe und TinyVoca-Warmup/Ablehnungen.
+- **Offene Prüfgrenzen:** Live-Bestätigung mit echtem Pokopia-Dialog vor der Kamera auf dem Pixel 10 Pro nach Rollout steht unmittelbar aus; Unit-Tests ersetzen keine reale Kamera-/Hörabnahme.
+
 ## 18.12.2026 · Integrierte Offline-TTS mit Kartoffel-TinyVoca-v0.4 (1.9 / Code 17)
 
 **Kartoffel-TinyVoca-v0.4** (`SebastianBodza/Kartoffel-TinyVoca-v0.4`, CC-BY-4.0, 73 saubere deutsche Stimmen, 24 kHz) wurde komplett offline in die Android-APK integriert — ohne Cloud, ohne Server und ohne `espeak-ng`:
