@@ -87,8 +87,11 @@ final class TinyVocaSpeechPlayer {
         }
         worker.execute(() -> {
             Thread.interrupted(); // Veraltetes Interrupt-Flag nach vorherigem Stop löschen.
+            long startedAt = SystemClock.elapsedRealtime();
             try {
                 ensureSynthesizer();
+                Log.i("PokopiaTts", "TinyVoca bereit in "
+                        + (SystemClock.elapsedRealtime() - startedAt) + " ms");
                 main.post(() -> {
                     if (!closed) callback.onResult(true, null);
                 });
@@ -116,8 +119,14 @@ final class TinyVocaSpeechPlayer {
     }
 
     boolean speak(String id, String text, String voiceName, float speed, float volume) {
-        if (closed || !isSupportedOnDevice() || text == null || text.trim().isEmpty()
-                || pending.size() + (active == null ? 0 : 1) >= 2) {
+        boolean empty = text == null || text.trim().isEmpty();
+        int activeCount = active == null ? 0 : 1;
+        if (closed || !isSupportedOnDevice() || empty || pending.size() + activeCount >= 2) {
+            Log.w("PokopiaTts", "TinyVoca.speak abgelehnt: closed=" + closed
+                    + " supported=" + isSupportedOnDevice()
+                    + " empty=" + empty
+                    + " active=" + activeCount
+                    + " pending=" + pending.size());
             return false;
         }
         String safeVoice = TinyVocaVoiceCatalog.isCleanVoice(voiceName)

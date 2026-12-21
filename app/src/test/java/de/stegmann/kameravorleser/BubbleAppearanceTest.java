@@ -91,4 +91,17 @@ public class BubbleAppearanceTest {
         for (int i = 36; i < 45; i++) above[i] = 0x45944a;
         assertEquals(BubbleAppearance.Surface.NONE, BubbleAppearance.classify(above));
     }
+
+    @Test public void sampleRegionAboveYStaysAboveHigherDialogueLine() {
+        // Höher sitzende Zeile (cy ≈ 0.69 in 1280x720): aboveY darf nicht in der Blase liegen.
+        BubbleAppearance.SampleRegion higher = BubbleAppearance.sampleRegion(
+                360, 485, 820, 510, 1280, 720);
+        assertEquals(410, higher.y(5));
+        assertTrue(higher.y(5) < 485 - 50);
+
+        // Tiefe Pokopia-Standardzeile (1920x1080): bleibt exakt bei 734.
+        BubbleAppearance.SampleRegion standard = BubbleAppearance.sampleRegion(
+                432, 909, 617, 947, 1920, 1080);
+        assertEquals(734, standard.y(5));
+    }
 }

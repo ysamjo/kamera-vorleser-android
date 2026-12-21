@@ -100,6 +100,7 @@ public class MainActivity extends AppCompatActivity {
     private static final float STORY_GAP_MAX_HORIZONTAL_RATIO = 0.25f; // Max horizontaler Abstand: 25%
 
     private PreviewView previewView;
+    private volatile int previewWidth, previewHeight;
     private TextView statusText;
     private TextView speakerText;
     private TextView recognizedText;
@@ -139,6 +140,8 @@ public class MainActivity extends AppCompatActivity {
     private ZeldaTheme.Style speakerTheme = ZeldaTheme.Style.NORMAL;
     private boolean statusIsGood = true;
     private String readableDialogue;
+    private String lastSkipLog = "";
+    private long lastSkipLogAt = 0L;
     private final SpeakerLabels.Tracker speakerTracker = new SpeakerLabels.Tracker(NARRATOR);
     private final DialogueStability dialogueStability = new DialogueStability();
     private final StoryAudioIndex.PrefixStability earlyPrefixStability = new StoryAudioIndex.PrefixStability();
@@ -229,6 +232,13 @@ public class MainActivity extends AppCompatActivity {
         });
 
         previewView = findViewById(R.id.previewView);
+        previewWidth = previewView.getWidth();
+        previewHeight = previewView.getHeight();
+        previewView.addOnLayoutChangeListener((v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            previewWidth = right - left;
+            previewHeight = bottom - top;
+        });
         statusText = findViewById(R.id.statusText);
         speakerText = findViewById(R.id.speakerText);
         recognizedText = findViewById(R.id.recognizedText);
@@ -873,17 +883,37 @@ public class MainActivity extends AppCompatActivity {
         // OCR-Konfidenz berechnen (Durchschnitt aller TextLines)
         float totalConfidence = 0f;
         int confidenceCount = 0;
+        int totalLines = 0;
+        int outsideZone = 0;
+        int surfaceNone = 0;
+        int filteredOther = 0;
+        int sampleCount = 0;
+        StringBuilder samples = new StringBuilder();
         for (Text.TextBlock block : result.getTextBlocks()) {
             for (Text.Line line : block.getLines()) {
+                totalLines++;
                 String visible = line.getText().trim().replaceAll("\\s+", " ");
                 Rect box = line.getBoundingBox();
-                if (!isInStoryRegion(box, frameWidth, frameHeight)) continue;
+                if (!isInStoryRegion(box, frameWidth, frameHeight)) {
+                    outsideZone++;
+                    sampleCount = appendFilterSample(samples, sampleCount, box,
+                            frameWidth, frameHeight, "OUT", visible);
+                    continue;
+                }
                 BubbleAppearance.Surface surface = bubbleSurface(imageProxy, box, rotation);
                 String normalized = normalize(visible);
-                if (surface == BubbleAppearance.Surface.NONE
-                        || (normalized.length() < 3 && !TextRules.hasDialogueText(normalized))
+                if (surface == BubbleAppearance.Surface.NONE) {
+                    surfaceNone++;
+                    sampleCount = appendFilterSample(samples, sampleCount, box,
+                            frameWidth, frameHeight, "NONE", visible);
+                    continue;
+                }
+                if ((normalized.length() < 3 && !TextRules.hasDialogueText(normalized))
                         || isActionLabel(visible)
                         || isNonStoryNotification(normalized)) {
+                    filteredOther++;
+                    sampleCount = appendFilterSample(samples, sampleCount, box,
+                            frameWidth, frameHeight, surface.name(), visible);
                     continue;
                 }
                 OcrLine storyLine = new OcrLine(visible, normalized, box);
@@ -900,8 +930,16 @@ public class MainActivity extends AppCompatActivity {
 
         String detectedSpeaker = detectSpeaker(result, storyLines, frameWidth, frameHeight);
         // Im POKOPIA-Profil sind graue Welt-/Menüflächen ohne zugehöriges Namenschild kein Tierdialog.
+        int grayDropped = 0;
         if (gameProfile.grayNeedsSpeakerLabel()
-                && !BubbleAppearance.isCharacterLabel(detectedSpeaker)) storyLines.removeAll(grayLines);
+                && !BubbleAppearance.isCharacterLabel(detectedSpeaker)) {
+            grayDropped = grayLines.size();
+            for (OcrLine gray : grayLines) {
+                sampleCount = appendFilterSample(samples, sampleCount, gray.box,
+                        frameWidth, frameHeight, "GRAY", gray.visible);
+            }
+            storyLines.removeAll(grayLines);
+        }
         if (detectedSpeaker != null) {
             String labelKey = normalize(detectedSpeaker);
             storyLines.removeIf(line -> line.normalized.equals(labelKey));
@@ -915,6 +953,24 @@ public class MainActivity extends AppCompatActivity {
         String normalizedStory = normalize(visibleStory);
         android.util.Log.d("PokopiaTts", "OCR-Postverarbeitung "
                 + (android.os.SystemClock.elapsedRealtime() - now) + " ms");
+        String profileName = gameProfile == GameProfile.GENERIC_LOWER_THIRD ? "generic" : "pokopia";
+        if (storyLines.isEmpty() && totalLines > 0) {
+            android.util.Log.d("PokopiaTts", "OCR-Filter: total=" + totalLines
+                    + " outside=" + outsideZone
+                    + " surfNone=" + surfaceNone
+                    + " other=" + filteredOther
+                    + " grayDrop=" + grayDropped
+                    + " profile=" + profileName
+                    + " frame=" + frameWidth + "x" + frameHeight
+                    + " rot=" + rotation
+                    + " samples=[" + samples + "]");
+        } else if (!storyLines.isEmpty()) {
+            android.util.Log.d("PokopiaTts", "OCR-Story: lines=" + storyLines.size()
+                    + " speaker=" + detectedSpeaker
+                    + " grayDrop=" + grayDropped
+                    + " profile=" + profileName
+                    + " txt=\"" + clipLog(visibleStory, 28) + "\"");
+        }
         return new RecognitionAnalysis(storyLines, detectedSpeaker, visibleStory, visibleFirstLine,
                 normalizedStory, totalConfidence, confidenceCount, false, now);
     }
@@ -947,6 +1003,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             if (analysis.visibleStory.isBlank()) {
+                logSkip("visibleStory.isBlank");
                 clearPendingStoryIfStale(now);
                 return;
             }
@@ -965,6 +1022,8 @@ public class MainActivity extends AppCompatActivity {
 
             if (isNonStoryNotification(analysis.normalizedStory)
                     || !TextRules.hasDialogueText(analysis.normalizedStory)) {
+                logSkip("filtered notification/no-dialogue speaker=" + currentSpeaker
+                        + " txt=\"" + clipLog(analysis.visibleStory, 28) + "\"");
                 dialogueStability.reset();
                 earlyPrefixStability.reset();
                 setReadableDialogue(null);
@@ -975,7 +1034,10 @@ public class MainActivity extends AppCompatActivity {
 
             setReadableDialogue(analysis.visibleStory);
             boolean stable = dialogueStability.accept(analysis.visibleStory, now);
-            if (!ttsReady) return;
+            if (!ttsReady) {
+                logSkip("ttsNotReady engine=" + selectedEngine + " cloud=" + cloudSpeechEnabled);
+                return;
+            }
             boolean idle = speechQueue.size() == 0;
             if (cloudSpeechEnabled && storyAudioIndex.size() > 0 && !stable && !speakerTracker.waitForName()) {
                 if (earlyPrefixStability.accept(analysis.visibleFirstLine, now)) {
@@ -987,12 +1049,15 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
             if (!stable || speakerTracker.waitForName()) {
+                logSkip("unstable stable=" + stable + " waitName=" + speakerTracker.waitForName()
+                        + " speaker=" + currentSpeaker);
                 if (idle) showStatus("Prüfe Dialog …", true);
                 return;
             }
 
             if (interruptedDialogueKey != null) {
                 if (DialogueHistory.matches(interruptedDialogueKey, DialogueHistory.key(currentSpeaker, analysis.normalizedStory))) {
+                    logSkip("interruptedDialogueKey speaker=" + currentSpeaker);
                     if (idle) showInterruptedSpeech();
                     return;
                 }
@@ -1002,6 +1067,7 @@ public class MainActivity extends AppCompatActivity {
             if (speakerUncertain
                     ? dialogueHistory.wasSpokenAnywhere(analysis.normalizedStory)
                     : dialogueHistory.wasSpoken(currentSpeaker, analysis.normalizedStory)) {
+                logSkip("wasSpoken uncertain=" + speakerUncertain + " speaker=" + currentSpeaker);
                 if (idle) showStatus("Bereits vorgelesen · zum Wiederholen tippen", true);
                 return;
             }
@@ -1009,11 +1075,15 @@ public class MainActivity extends AppCompatActivity {
             // Scroll-Erweiterungen warten auf onDone: erst dann ist der alte Teil wirklich gehört.
             if (speakerUncertain
                     ? dialogueHistory.awaitsOverlappingSpeechAnywhere(analysis.normalizedStory)
-                    : dialogueHistory.awaitsOverlappingSpeech(currentSpeaker, analysis.normalizedStory)) return;
+                    : dialogueHistory.awaitsOverlappingSpeech(currentSpeaker, analysis.normalizedStory)) {
+                logSkip("awaitsOverlappingSpeech uncertain=" + speakerUncertain + " speaker=" + currentSpeaker);
+                return;
+            }
             String unread = speakerUncertain
                     ? dialogueHistory.unreadTextAnywhere(analysis.visibleStory)
                     : dialogueHistory.unreadText(currentSpeaker, analysis.visibleStory);
             if (unread.isBlank()) {
+                logSkip("unread.isBlank uncertain=" + speakerUncertain + " speaker=" + currentSpeaker);
                 if (idle) showStatus("Bereits vorgelesen · zum Wiederholen tippen", true);
                 return;
             }
@@ -1031,14 +1101,28 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
             }
-            if (waitingForCloudRetry(now)) return;
+            if (waitingForCloudRetry(now)) {
+                logSkip("waitingForCloudRetry speaker=" + currentSpeaker);
+                return;
+            }
 
             // Neuen Dialog vollständig und flüssig sprechen
             if (speechQueue.size() < MAX_QUEUED_UTTERANCES
                     || !normalize(currentSpeaker).equals(cachedSpeaker)) {
-                if (!submitDialogue(unread, analysis.normalizedStory)) return;
+                if (!submitDialogue(unread, analysis.normalizedStory)) {
+                    logSkip("submitDialogue=false engine=" + selectedEngine
+                            + " cloud=" + cloudSpeechEnabled
+                            + " ttsReady=" + ttsReady
+                            + " paused=" + paused
+                            + " fg=" + foreground);
+                    return;
+                }
                 android.util.Log.d("PokopiaTts", "Dialog angenommen, Frame bis Übergabe "
                         + (android.os.SystemClock.elapsedRealtime() - frameStartedAt) + " ms");
+            } else {
+                logSkip("queueFull queueSize=" + speechQueue.size()
+                        + " cachedSpeaker=" + cachedSpeaker
+                        + " speaker=" + currentSpeaker);
             }
         } catch (RuntimeException error) {
             android.util.Log.w("PokopiaTts", "Analyse-Apply fehlgeschlagen", error);
@@ -1046,6 +1130,37 @@ public class MainActivity extends AppCompatActivity {
         } finally {
             release.close();
         }
+    }
+
+    private void logSkip(String reason) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!reason.equals(lastSkipLog) || now - lastSkipLogAt >= 1500L) {
+            lastSkipLog = reason;
+            lastSkipLogAt = now;
+            android.util.Log.d("PokopiaTts", "Dialog-Skip: " + reason);
+        }
+    }
+
+    private int appendFilterSample(StringBuilder samples, int sampleCount, Rect box,
+            int frameWidth, int frameHeight, String surface, String visible) {
+        if (sampleCount >= 2 || box == null || frameHeight <= 0
+                || box.centerY() < frameHeight * 0.45f) {
+            return sampleCount;
+        }
+        float cx = frameWidth > 0 ? box.centerX() / (float) frameWidth : -1f;
+        float cy = box.centerY() / (float) frameHeight;
+        float vy = PreviewCoordinates.toPreviewFraction(
+                cx, cy, frameWidth, frameHeight, previewWidth, previewHeight)[1];
+        if (samples.length() > 0) samples.append("; ");
+        samples.append(String.format(Locale.ROOT, "cx=%.2f cy=%.2f vy=%.2f surf=%s txt=\"%s\"",
+                cx, cy, vy, surface, clipLog(visible, 28)));
+        return sampleCount + 1;
+    }
+
+    private static String clipLog(String text, int maxLen) {
+        if (text == null) return "";
+        String clean = text.replace('\n', ' ').replace('\r', ' ');
+        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen) + "…";
     }
 
     private static final class RecognitionAnalysis {
@@ -1163,9 +1278,17 @@ public class MainActivity extends AppCompatActivity {
 
     private void readNow() {
         String text = readableDialogue;
-        if (text == null || !ttsReady || !acceptsFrame(analysisGeneration.get())) return;
+        if (text == null || !ttsReady || !acceptsFrame(analysisGeneration.get())) {
+            logSkip("readNow abort textNull=" + (text == null)
+                    + " ttsReady=" + ttsReady
+                    + " accepts=" + acceptsFrame(analysisGeneration.get()));
+            return;
+        }
         String normalized = normalize(text);
-        if (DialogueHistory.key(currentSpeaker, normalized).equals(speechQueue.firstKey())) return;
+        if (DialogueHistory.key(currentSpeaker, normalized).equals(speechQueue.firstKey())) {
+            logSkip("readNow abort sameFirstKey speaker=" + currentSpeaker);
+            return;
+        }
 
         boolean speakerUncertain = normalize(currentSpeaker).equals(normalize(NARRATOR));
         if (cloudSpeechEnabled && storyAudioIndex.size() > 0) {
@@ -1187,6 +1310,12 @@ public class MainActivity extends AppCompatActivity {
         if (submitDialogue(text, normalized)) {
             interruptedDialogueKey = null;
             android.util.Log.d("PokopiaTts", "Dialog manuell angenommen");
+        } else {
+            logSkip("readNow submitDialogue=false engine=" + selectedEngine
+                    + " cloud=" + cloudSpeechEnabled
+                    + " ttsReady=" + ttsReady
+                    + " paused=" + paused
+                    + " fg=" + foreground);
         }
     }
 
@@ -1483,10 +1612,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isInStoryRegion(Rect box, int frameWidth, int frameHeight) {
-        if (box == null) return false;
-        float centerX = box.centerX() / (float) frameWidth;
-        float centerY = box.centerY() / (float) frameHeight;
-        return gameProfile.inZone(centerX, centerY);
+        if (box == null || frameWidth <= 0 || frameHeight <= 0) return false;
+        float[] viewCenter = PreviewCoordinates.toPreviewFraction(
+                box.centerX() / (float) frameWidth, box.centerY() / (float) frameHeight,
+                frameWidth, frameHeight, previewWidth, previewHeight);
+        if (gameProfile.inZone(viewCenter[0], viewCenter[1])) return true;
+        float[] viewBottom = PreviewCoordinates.toPreviewFraction(
+                box.centerX() / (float) frameWidth, box.bottom / (float) frameHeight,
+                frameWidth, frameHeight, previewWidth, previewHeight);
+        return gameProfile.inZone(viewBottom[0], viewBottom[1]);
     }
 
 

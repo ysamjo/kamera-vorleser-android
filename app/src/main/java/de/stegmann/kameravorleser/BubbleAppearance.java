@@ -28,11 +28,13 @@ final class BubbleAppearance {
         int centerX = (left + right) / 2, centerY = (top + bottom) / 2;
         int halfWidth = Math.max((right - left) / 2 + lineHeight, (int) (width * .10f));
         int halfHeight = Math.max(4, lineHeight);
+        int aboveY = Math.min(Math.round(height * .68f),
+                Math.max(0, top - Math.max(3 * lineHeight, Math.round(height * .09f))));
         // Kurze erste Zeilen beginnen ebenfalls am linken Innenrand der Blase.
         // Eine symmetrische Mindestbreite würde hier links in die Spielwelt greifen.
         return new SampleRegion(Math.max(centerX - halfWidth, Math.round(width * .21f)),
                 Math.min(centerX + halfWidth, Math.round(width * .79f)),
-                centerY - halfHeight, centerY + halfHeight, Math.round(height * .68f));
+                centerY - halfHeight, centerY + halfHeight, aboveY);
     }
 
     static Surface classify(int[] pixels) {
