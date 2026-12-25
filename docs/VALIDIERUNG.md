@@ -1,5 +1,14 @@
 # Umsetzung und Validierung
 
+## 25.12.2026 · Pokémon-Namensschild in der Story-Zone nicht mitvorlesen
+
+- **Live-Logcat-Befund (25.12.2026, 10:36–10:37):** Fiel das Namensschild (`Garstella`, `Knirfish`, `Robball` bei `cy = 0.68–0.69`, `vy = 0.73–0.74`) selbst in `isInStoryRegion` + `bubbleSurface`, landete es in `storyLines`. `detectSpeaker` verwarf den Treffer von `detectSpeakerNearStory` wegen `if (!isStoryLine) return relative;`, sodass `detectedSpeaker` `null` blieb und der Name mitvorgelesen wurde (`lines=2 speaker=null txt="Garstella Verwandelst d-du d…"`).
+- **Umsetzung:**
+  - `SpeakerLabels.isTopmostSpeakerInStory(candidate, storyLines, frameWidth)` bestätigt reine Namensschilder (via `StoryCompanionLines.isPlainSpeakerLabel`) auch innerhalb von `storyLines`, sofern sie ganz oben stehen und mindestens eine Dialogzeile darunter liegt.
+  - `MainActivity.detectSpeaker(...)` wählt als `reference` bevorzugt die oberste/linkste Nicht-Namensschild-Zeile und lässt den Treffer aus `detectSpeakerNearStory(...)` (bereinigt um abschließende `:`/`：`) zu, wenn `isTopmostSpeakerInStory` greift; das anschließende `storyLines.removeIf(...)` entfernt den Namen zuverlässig und ordnet die Pokémon-Stimme zu. `isShortSpeakerName(...)` delegiert konsistent an `StoryCompanionLines.isPlainSpeakerLabel(...)`.
+- **Tests:** Zwei neue Tests in `SpeakerLabelsTest` (`recognizesTopmostPlainSpeakerLabelInsideStoryLines`, `rejectsSingleLineDialogueWordsAndNonTopmostLabels`).
+- **Offene Prüfgrenzen:** Live-Kamera- und Hörabnahme mit `Garstella`/`Knirfish`/`Robball`-Dialogen auf dem Pixel 10 Pro steht nach Rollout aus.
+
 ## 25.12.2026 · Feste Systemstimme für blaue Pokopia-Dialoge
 
 - **Befund:** Blaue Pokopia-Systemboxen durchliefen wie helle Tierdialoge `detectSpeaker(...)` und `speakerTracker.observe(...)`, sodass OCR-Text oberhalb der Box oder die vorherige Figur die Systemstimme verdrängen konnten.

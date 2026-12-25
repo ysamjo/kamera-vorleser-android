@@ -76,4 +76,51 @@ public class SpeakerLabelsTest {
         assertEquals("Professor Tangoloss", SpeakerLabels.canonicalName("Tangoloss:"));
         assertNull(SpeakerLabels.inlineName("Ich habe Professor Tangoloss gesehen."));
     }
+
+    @Test public void recognizesTopmostPlainSpeakerLabelInsideStoryLines() {
+        Line garstella = new Line("Garstella", 380, 486, 520, 510);
+        Line garstellaLine1 = new Line("Verwandelst d-du dich auch?", 380, 522, 820, 548);
+        assertTrue(SpeakerLabels.isTopmostSpeakerInStory(
+                garstella, Arrays.asList(garstella, garstellaLine1), 1280));
+
+        Line robball = new Line("Robball", 380, 482, 500, 506);
+        Line robballLine1 = new Line("Du willst mit mir reisen?", 380, 518, 760, 544);
+        Line robballLine2 = new Line("Klar komm ich mit!", 380, 554, 680, 580);
+        assertTrue(SpeakerLabels.isTopmostSpeakerInStory(
+                robball, Arrays.asList(robball, robballLine1, robballLine2), 1280));
+
+        Line knirfishColon = new Line("Knirfish:", 380, 486, 515, 510);
+        assertTrue(SpeakerLabels.isTopmostSpeakerInStory(
+                knirfishColon, Arrays.asList(knirfishColon, garstellaLine1), 1280));
+    }
+
+    @Test public void rejectsSingleLineDialogueWordsAndNonTopmostLabels() {
+        Line single = new Line("Garstella", 380, 486, 520, 510);
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(single, Arrays.asList(single), 1280));
+
+        Line punctuated = new Line("Oh, hallo!", 380, 486, 510, 510);
+        Line dialogueWords = new Line("Du bist", 380, 486, 490, 510);
+        Line lowerLine = new Line("Komm mal kurz herüber.", 380, 522, 760, 548);
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(
+                punctuated, Arrays.asList(punctuated, lowerLine), 1280));
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(
+                dialogueWords, Arrays.asList(dialogueWords, lowerLine), 1280));
+
+        Line topDialogue = new Line("Hallo du!", 380, 486, 520, 510);
+        Line belowSpeaker = new Line("Robball", 380, 522, 500, 546);
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(
+                belowSpeaker, Arrays.asList(topDialogue, belowSpeaker), 1280));
+
+        // Horizontal gesplittete erste Zeile darf nicht als Namensschild gelöscht werden.
+        Line leftFragment = new Line("Bisasam", 380, 486, 500, 510);
+        Line rightFragment = new Line("läuft weg!", 520, 486, 700, 510);
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(
+                leftFragment, Arrays.asList(leftFragment, rightFragment, lowerLine), 1280));
+
+        // Zwei reine Namensschild-Fragmente ohne echte Dialogzeile darunter.
+        Line title = new Line("Professor", 380, 486, 500, 510);
+        Line surname = new Line("Tangoloss", 380, 522, 520, 546);
+        assertFalse(SpeakerLabels.isTopmostSpeakerInStory(
+                title, Arrays.asList(title, surname), 1280));
+    }
 }

@@ -1620,34 +1620,64 @@ public class MainActivity extends AppCompatActivity {
         } catch (org.json.JSONException ignored) { /* Ungültige Zuordnungen neu vergeben. */ }
     }
 
+    private static final class SpeakerMatch {
+        final String text;
+        final Rect box;
+
+        SpeakerMatch(String text, Rect box) {
+            this.text = text;
+            this.box = box;
+        }
+    }
+
     private String detectSpeaker(
             Text result,
             List<OcrLine> storyLines,
             int frameWidth,
             int frameHeight
     ) {
+        List<StoryTextAssembler.Line> assembled = toAssemblerLines(storyLines);
         OcrLine reference = null;
         for (OcrLine line : storyLines) {
             if (line.box == null) continue;
-            if (reference == null
-                    || line.visible.length() > reference.visible.length()
-                    || line.box.width() > reference.box.width() * 1.25f) {
+            if (StoryCompanionLines.isPlainSpeakerLabel(line.visible, line.box.width(), frameWidth)) {
+                continue;
+            }
+            if (reference == null) {
                 reference = line;
+                continue;
+            }
+            int rowTolerance = Math.max(1, Math.min(line.box.height(), reference.box.height()) / 2);
+            int verticalDelta = line.box.centerY() - reference.box.centerY();
+            if (verticalDelta < -rowTolerance
+                    || (Math.abs(verticalDelta) <= rowTolerance && line.box.left < reference.box.left)) {
+                reference = line;
+            }
+        }
+        if (reference == null) {
+            for (OcrLine line : storyLines) {
+                if (line.box == null) continue;
+                if (reference == null
+                        || line.visible.length() > reference.visible.length()
+                        || line.box.width() > reference.box.width() * 1.25f) {
+                    reference = line;
+                }
             }
         }
 
         if (reference != null && reference.box != null) {
-            String relative = detectSpeakerNearStory(result, reference, frameWidth, frameHeight);
+            SpeakerMatch relative = detectSpeakerNearStory(result, reference, frameWidth, frameHeight);
             if (relative != null) {
-                String relativeKey = normalize(relative);
-                boolean isStoryLine = false;
-                for (OcrLine storyLine : storyLines) {
-                    if (storyLine.normalized.equals(relativeKey)) {
-                        isStoryLine = true;
-                        break;
-                    }
+                String cleanRelative = relative.text.replaceFirst("[：:]+$", "").trim();
+                OcrLine matchedStoryLine = findStoryLineByBox(storyLines, relative.box);
+                if (matchedStoryLine == null) return cleanRelative;
+                if (SpeakerLabels.isTopmostSpeakerInStory(
+                        new StoryTextAssembler.Line(matchedStoryLine.visible,
+                                matchedStoryLine.box.left, matchedStoryLine.box.top,
+                                matchedStoryLine.box.right, matchedStoryLine.box.bottom),
+                        assembled, frameWidth)) {
+                    return cleanRelative;
                 }
-                if (!isStoryLine) return relative;
             }
         }
 
@@ -1658,23 +1688,38 @@ public class MainActivity extends AppCompatActivity {
                 Rect box = line.getBoundingBox();
                 String candidate = line.getText().trim().replaceAll("\\s+", " ");
                 if (!isSpeakerLabel(box, frameWidth, frameHeight, candidate)) continue;
-                if (storyLines.size() == 1 && box.equals(storyLines.get(0).box)) continue;
+                OcrLine matchedStoryLine = findStoryLineByBox(storyLines, box);
+                if (matchedStoryLine != null && !SpeakerLabels.isTopmostSpeakerInStory(
+                        new StoryTextAssembler.Line(matchedStoryLine.visible,
+                                matchedStoryLine.box.left, matchedStoryLine.box.top,
+                                matchedStoryLine.box.right, matchedStoryLine.box.bottom),
+                        assembled, frameWidth)) {
+                    continue;
+                }
                 if (box != null && box.top > bestTop) {
                     bestTop = box.top;
-                    best = candidate;
+                    best = candidate.replaceFirst("[：:]+$", "").trim();
                 }
             }
         }
         return best;
     }
 
-    private String detectSpeakerNearStory(
+    private static OcrLine findStoryLineByBox(List<OcrLine> storyLines, Rect box) {
+        if (box == null) return null;
+        for (OcrLine storyLine : storyLines) {
+            if (storyLine.box != null && storyLine.box.equals(box)) return storyLine;
+        }
+        return null;
+    }
+
+    private SpeakerMatch detectSpeakerNearStory(
             Text result,
             OcrLine storyReference,
             int frameWidth,
             int frameHeight
     ) {
-        String best = null;
+        SpeakerMatch best = null;
         int smallestGap = Integer.MAX_VALUE;
         for (Text.TextBlock block : result.getTextBlocks()) {
             for (Text.Line line : block.getLines()) {
@@ -1692,7 +1737,7 @@ public class MainActivity extends AppCompatActivity {
                 if (normalize(candidate).equals(storyReference.normalized)) continue;
                 if (gap < smallestGap) {
                     smallestGap = gap;
-                    best = candidate;
+                    best = new SpeakerMatch(candidate, box);
                 }
             }
         }
@@ -1700,12 +1745,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean isShortSpeakerName(String text, Rect box, int frameWidth) {
-        String normalized = normalize(text);
-        if (normalized.length() < MIN_SPEAKER_NAME_LENGTH
-                || normalized.length() > MAX_SPEAKER_NAME_LENGTH
-                || !BubbleAppearance.isCharacterLabel(text)) return false;
-        int words = normalized.split("\\s+").length;
-        return words <= MAX_SPEAKER_NAME_WORDS && box.width() < frameWidth * SPEAKER_MAX_WIDTH;
+        return box != null
+                && StoryCompanionLines.isPlainSpeakerLabel(text, box.width(), frameWidth);
     }
 
     private boolean isSpeakerLabel(Rect box, int frameWidth, int frameHeight, String text) {

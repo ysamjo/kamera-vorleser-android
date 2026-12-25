@@ -111,4 +111,35 @@ final class SpeakerLabels {
         if (normalized.equals("tangoloss") || normalized.equals("professor tangoloss")) return "Professor Tangoloss";
         return java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFC).trim().replaceFirst("[：:]+$", "");
     }
+
+    /**
+     * Prüft, ob eine bereits in der Story-ROI gelandete Zeile ein reines Namensschild
+     * ganz oben oberhalb echter Dialogzeilen ist.
+     */
+    static boolean isTopmostSpeakerInStory(Line candidate, List<Line> storyLines, int frameWidth) {
+        if (candidate == null || storyLines == null || storyLines.size() < 2 || frameWidth <= 0) {
+            return false;
+        }
+        if (!StoryCompanionLines.isPlainSpeakerLabel(
+                candidate.text, candidate.right - candidate.left, frameWidth)) {
+            return false;
+        }
+        int tolerance = Math.max(1, candidate.height() / 2);
+        boolean hasLowerDialogue = false;
+        for (Line other : storyLines) {
+            if (other == null) continue;
+            if (other.left == candidate.left && other.top == candidate.top
+                    && other.right == candidate.right && other.bottom == candidate.bottom) {
+                continue;
+            }
+            if (other.centerY() <= candidate.centerY() + tolerance) {
+                return false;
+            }
+            if (!StoryCompanionLines.isPlainSpeakerLabel(
+                    other.text, other.right - other.left, frameWidth)) {
+                hasLowerDialogue = true;
+            }
+        }
+        return hasLowerDialogue;
+    }
 }
