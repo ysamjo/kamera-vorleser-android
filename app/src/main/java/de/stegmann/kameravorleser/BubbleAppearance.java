@@ -44,6 +44,34 @@ final class BubbleAppearance {
         return Surface.NONE;
     }
 
+    /**
+     * Trennt dunkelblaue Pokopia-Systemboxen von kühl-bläulich gefilmten weißen Tierdialogen.
+     * Nutzt den Median der gültigen Abtastpixel, damit weiße Schrift das Ergebnis nicht kippt.
+     */
+    static boolean isSystemBlue(int[] pixels) {
+        if (pixels == null || pixels.length != ROWS * COLUMNS) return false;
+        int[] reds = new int[pixels.length];
+        int[] greens = new int[pixels.length];
+        int[] blues = new int[pixels.length];
+        int count = 0;
+        for (int pixel : pixels) {
+            if (pixel < 0) continue;
+            reds[count] = (pixel >> 16) & 255;
+            greens[count] = (pixel >> 8) & 255;
+            blues[count] = pixel & 255;
+            count++;
+        }
+        if (count < 29) return false;
+        java.util.Arrays.sort(reds, 0, count);
+        java.util.Arrays.sort(greens, 0, count);
+        java.util.Arrays.sort(blues, 0, count);
+        int r = reds[count / 2];
+        int g = greens[count / 2];
+        int b = blues[count / 2];
+        int brightness = (r + g + b) / 3;
+        return b > 70 && b > r + 40 && b > g + 16 && brightness <= 165;
+    }
+
     static Surface classifyDialogue(int[] pixels, int[] above, BooleanSupplier hasOutline) {
         Surface surface = classify(pixels);
         if (surface == Surface.NONE || hasUpperBoundary(pixels, above)) return surface;

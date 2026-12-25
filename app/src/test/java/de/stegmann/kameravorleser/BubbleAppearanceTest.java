@@ -104,4 +104,17 @@ public class BubbleAppearanceTest {
                 432, 909, 617, 947, 1920, 1080);
         assertEquals(734, standard.y(5));
     }
+
+    @Test public void systemBlueDistinguishesDarkSystemBoxFromCoolWhiteDialogue() {
+        assertTrue(BubbleAppearance.isSystemBlue(panel(0x3a449f)));
+        assertTrue(BubbleAppearance.isSystemBlue(panel(0x407ac4)));
+        assertFalse(BubbleAppearance.isSystemBlue(panel(0xc8d7f8)));
+        assertFalse(BubbleAppearance.isSystemBlue(panel(0xf3f3f3)));
+        assertFalse(BubbleAppearance.isSystemBlue(panel(0x202028)));
+        assertFalse(BubbleAppearance.isSystemBlue(null));
+        assertFalse(BubbleAppearance.isSystemBlue(new int[10]));
+        int[] clipped = panel(0x3a449f);
+        for (int i = 0; i < 18; i++) clipped[i] = -1;
+        assertFalse(BubbleAppearance.isSystemBlue(clipped));
+    }
 }
