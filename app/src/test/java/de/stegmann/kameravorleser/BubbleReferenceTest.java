@@ -77,6 +77,11 @@ public class BubbleReferenceTest {
                     ? BubbleAppearance.classify(panel) : BubbleAppearance.Surface.NONE;
             assertEquals(name + " " + fixture.getProperty("source"),
                     fixture.getProperty("expected"), surface.name());
+            if ("BLUE".equals(fixture.getProperty("expected"))) {
+                assertTrue(name + " systemBlue", BubbleAppearance.isSystemBlue(panel));
+            } else if ("GRAY".equals(fixture.getProperty("expected"))) {
+                assertFalse(name + " not systemBlue", BubbleAppearance.isSystemBlue(panel));
+            }
         }
     }
 

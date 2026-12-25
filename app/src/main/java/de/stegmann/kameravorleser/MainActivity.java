@@ -140,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
     private ZeldaTheme.Style speakerTheme = ZeldaTheme.Style.NORMAL;
     private boolean statusIsGood = true;
     private String readableDialogue;
+    private boolean readableSystemDialogue;
     private String lastSkipLog = "";
     private long lastSkipLogAt = 0L;
     private final SpeakerLabels.Tracker speakerTracker = new SpeakerLabels.Tracker(NARRATOR);
@@ -871,7 +872,7 @@ public class MainActivity extends AppCompatActivity {
         // Worker: die teure Rechnung pro Frame läuft hier, damit die Main-Loop frei bleibt.
         long now = android.os.SystemClock.elapsedRealtime();
         if (result.getText().isBlank()) {
-            return new RecognitionAnalysis(new ArrayList<OcrLine>(), null, "", "", "", 0f, 0, true, now);
+            return new RecognitionAnalysis(new ArrayList<OcrLine>(), null, "", "", "", 0f, 0, true, false, now);
         }
 
         List<OcrLine> storyLines = new ArrayList<>();
@@ -900,18 +901,19 @@ public class MainActivity extends AppCompatActivity {
                             frameWidth, frameHeight, "OUT", visible);
                     if (passesBaseFilter && isInCompanionRegion(box, frameWidth, frameHeight)) {
                         rescueCandidates.add(new RescueCandidate(visible, normalized, box,
-                                line.getConfidence(), BubbleAppearance.Surface.NONE, false));
+                                line.getConfidence(), BubbleAppearance.Surface.NONE, false, false));
                     }
                     continue;
                 }
-                BubbleAppearance.Surface surface = bubbleSurface(imageProxy, box, rotation);
+                SurfaceSample sample = bubbleSurface(imageProxy, box, rotation);
+                BubbleAppearance.Surface surface = sample.surface;
                 if (surface == BubbleAppearance.Surface.NONE) {
                     surfaceNone++;
                     sampleCount = appendFilterSample(samples, sampleCount, box,
                             frameWidth, frameHeight, "NONE", visible);
                     if (passesBaseFilter) {
                         rescueCandidates.add(new RescueCandidate(visible, normalized, box,
-                                line.getConfidence(), BubbleAppearance.Surface.NONE, true));
+                                line.getConfidence(), BubbleAppearance.Surface.NONE, false, true));
                     }
                     continue;
                 }
@@ -921,7 +923,7 @@ public class MainActivity extends AppCompatActivity {
                             frameWidth, frameHeight, surface.name(), visible);
                     continue;
                 }
-                OcrLine storyLine = new OcrLine(visible, normalized, box, surface);
+                OcrLine storyLine = new OcrLine(visible, normalized, box, surface, sample.systemBlue);
                 storyLines.add(storyLine);
                 if (surface == BubbleAppearance.Surface.GRAY) grayLines.add(storyLine);
                 // Konfidenz aus der TextLine sammeln (TextBlock hat keine getConfidence() Methode)
@@ -960,22 +962,28 @@ public class MainActivity extends AppCompatActivity {
                     }
                     if (geometricAnchors == null) continue;
                     BubbleAppearance.Surface surface = candidate.surface;
+                    boolean systemBlue = candidate.systemBlue;
                     if (surface == BubbleAppearance.Surface.NONE && !candidate.originalSampled) {
-                        surface = bubbleSurface(imageProxy, candidate.box, rotation);
+                        SurfaceSample sample = bubbleSurface(imageProxy, candidate.box, rotation);
+                        surface = sample.surface;
+                        systemBlue = sample.systemBlue;
                         candidate.originalSampled = true;
                     }
                     if (surface == BubbleAppearance.Surface.NONE) {
                         int[] shifted = StoryCompanionLines.inwardSampleBox(
                                 candidate.box.left, candidate.box.top,
                                 candidate.box.right, candidate.box.bottom, frameHeight);
-                        surface = bubbleSurface(imageProxy,
+                        SurfaceSample sample = bubbleSurface(imageProxy,
                                 new Rect(shifted[0], shifted[1], shifted[2], shifted[3]), rotation);
+                        surface = sample.surface;
+                        systemBlue = sample.systemBlue;
                     }
                     if (surface == BubbleAppearance.Surface.NONE) {
                         done[i] = true;
                         continue;
                     }
                     candidate.surface = surface;
+                    candidate.systemBlue = systemBlue;
                     boolean matchesSurface = false;
                     for (OcrLine anchor : geometricAnchors) {
                         if (anchor.surface == surface) {
@@ -985,7 +993,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     if (!matchesSurface) continue;
                     OcrLine rescuedLine = new OcrLine(candidate.visible, candidate.normalized,
-                            candidate.box, surface);
+                            candidate.box, surface, systemBlue);
                     storyLines.add(rescuedLine);
                     if (surface == BubbleAppearance.Surface.GRAY) grayLines.add(rescuedLine);
                     if (candidate.confidence != null) {
@@ -1000,7 +1008,9 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        String detectedSpeaker = detectSpeaker(result, storyLines, frameWidth, frameHeight);
+        boolean systemDialogue = gameProfile == GameProfile.POKOPIA && isAllSystemBlue(storyLines);
+        String detectedSpeaker = systemDialogue
+                ? NARRATOR : detectSpeaker(result, storyLines, frameWidth, frameHeight);
         // Im POKOPIA-Profil sind graue Welt-/Menüflächen ohne zugehöriges Namenschild kein Tierdialog.
         int grayDropped = 0;
         if (gameProfile.grayNeedsSpeakerLabel()
@@ -1012,7 +1022,12 @@ public class MainActivity extends AppCompatActivity {
             }
             storyLines.removeAll(grayLines);
         }
-        if (detectedSpeaker != null) {
+        if (!systemDialogue && grayDropped > 0
+                && gameProfile == GameProfile.POKOPIA && isAllSystemBlue(storyLines)) {
+            systemDialogue = true;
+            detectedSpeaker = NARRATOR;
+        }
+        if (!systemDialogue && detectedSpeaker != null) {
             String labelKey = normalize(detectedSpeaker);
             storyLines.removeIf(line -> line.normalized.equals(labelKey));
         }
@@ -1041,6 +1056,7 @@ public class MainActivity extends AppCompatActivity {
                     .append(storyLines.size())
                     .append(" speaker=").append(detectedSpeaker)
                     .append(" grayDrop=").append(grayDropped);
+            if (systemDialogue) storyLog.append(" system=true");
             if (rescued > 0) storyLog.append(" rescued=").append(rescued);
             storyLog.append(" profile=").append(profileName)
                     .append(" txt=\"").append(clipLog(visibleStory, 28)).append("\"");
@@ -1052,7 +1068,7 @@ public class MainActivity extends AppCompatActivity {
             android.util.Log.d("PokopiaTts", storyLog.toString());
         }
         return new RecognitionAnalysis(storyLines, detectedSpeaker, visibleStory, visibleFirstLine,
-                normalizedStory, totalConfidence, confidenceCount, false, now);
+                normalizedStory, totalConfidence, confidenceCount, false, systemDialogue, now);
     }
 
     private void applyAnalysis(RecognitionAnalysis analysis, long frameStartedAt,
@@ -1087,10 +1103,17 @@ public class MainActivity extends AppCompatActivity {
                 clearPendingStoryIfStale(now);
                 return;
             }
-            updateSpeakerFromOcr(analysis.visibleStory, analysis.detectedSpeaker);
+            if (analysis.systemDialogue) {
+                speakerTracker.reset();
+                currentSpeaker = NARRATOR;
+                applySpeakerTheme(NARRATOR);
+            } else {
+                updateSpeakerFromOcr(analysis.visibleStory, analysis.detectedSpeaker);
+            }
             // Ohne Namenschild ist der Sprecher nicht sicher. Dann darf dieselbe
             // Zeile nicht erneut starten, nur weil sie unter einem anderen Namen liegt.
-            boolean speakerUncertain = analysis.detectedSpeaker == null
+            boolean speakerUncertain = !analysis.systemDialogue
+                    && analysis.detectedSpeaker == null
                     && normalize(currentSpeaker).equals(normalize(NARRATOR));
 
             speakerText.setText(
@@ -1112,7 +1135,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
 
-            setReadableDialogue(analysis.visibleStory);
+            setReadableDialogue(analysis.visibleStory, analysis.systemDialogue);
             boolean stable = dialogueStability.accept(analysis.visibleStory, now);
             if (!ttsReady) {
                 logSkip("ttsNotReady engine=" + selectedEngine + " cloud=" + cloudSpeechEnabled);
@@ -1253,11 +1276,12 @@ public class MainActivity extends AppCompatActivity {
         final float confidenceSum;
         final int confidenceCount;
         final boolean resultBlank;
+        final boolean systemDialogue;
         final long now;
 
         RecognitionAnalysis(List<OcrLine> storyLines, String detectedSpeaker, String visibleStory,
                 String visibleFirstLine, String normalizedStory, float confidenceSum,
-                int confidenceCount, boolean resultBlank, long now) {
+                int confidenceCount, boolean resultBlank, boolean systemDialogue, long now) {
             this.storyLines = storyLines;
             this.detectedSpeaker = detectedSpeaker;
             this.visibleStory = visibleStory;
@@ -1266,6 +1290,7 @@ public class MainActivity extends AppCompatActivity {
             this.confidenceSum = confidenceSum;
             this.confidenceCount = confidenceCount;
             this.resultBlank = resultBlank;
+            this.systemDialogue = systemDialogue;
             this.now = now;
         }
     }
@@ -1342,7 +1367,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void setReadableDialogue(String text) {
+        setReadableDialogue(text, false);
+    }
+
+    private void setReadableDialogue(String text, boolean systemDialogue) {
         readableDialogue = ttsReady ? text : null;
+        readableSystemDialogue = readableDialogue != null && systemDialogue;
         boolean available = readableDialogue != null;
         if (dialoguePanel.isClickable() == available) return;
         dialoguePanel.setClickable(available);
@@ -1371,7 +1401,8 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        boolean speakerUncertain = normalize(currentSpeaker).equals(normalize(NARRATOR));
+        boolean speakerUncertain = !readableSystemDialogue
+                && normalize(currentSpeaker).equals(normalize(NARRATOR));
         if (cloudSpeechEnabled && storyAudioIndex.size() > 0) {
             StoryAudioIndex.Match packMatch = storyAudioIndex.matchFull(currentSpeaker, text, speakerUncertain);
             if (packMatch != null) {
@@ -1744,11 +1775,19 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static boolean isAllSystemBlue(List<OcrLine> lines) {
+        if (lines == null || lines.isEmpty()) return false;
+        for (OcrLine line : lines) {
+            if (!line.systemBlue) return false;
+        }
+        return true;
+    }
+
     @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
-    private BubbleAppearance.Surface bubbleSurface(ImageProxy imageProxy, Rect box, int rotation) {
+    private SurfaceSample bubbleSurface(ImageProxy imageProxy, Rect box, int rotation) {
         Image mediaImage = imageProxy.getImage();
         if (mediaImage == null || box == null || mediaImage.getPlanes().length < 3) {
-            return BubbleAppearance.Surface.NONE;
+            return SurfaceSample.NONE;
         }
 
         Image.Plane yPlane = mediaImage.getPlanes()[0];
@@ -1798,8 +1837,11 @@ public class MainActivity extends AppCompatActivity {
                 else pixels[row * BubbleAppearance.COLUMNS + column] = pixel;
             }
         }
-        return BubbleAppearance.classifyDialogue(pixels, above, () ->
+        BubbleAppearance.Surface surface = BubbleAppearance.classifyDialogue(pixels, above, () ->
                 hasCompactOutline(box, rotation, rawWidth, rawHeight, yPlane, yBuffer));
+        boolean systemBlue = surface == BubbleAppearance.Surface.BLUE
+                && BubbleAppearance.isSystemBlue(pixels);
+        return new SurfaceSample(surface, systemBlue);
     }
 
     private boolean hasCompactOutline(Rect box, int rotation, int rawWidth, int rawHeight,
@@ -2071,17 +2113,31 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
+    private static final class SurfaceSample {
+        static final SurfaceSample NONE = new SurfaceSample(BubbleAppearance.Surface.NONE, false);
+        final BubbleAppearance.Surface surface;
+        final boolean systemBlue;
+
+        SurfaceSample(BubbleAppearance.Surface surface, boolean systemBlue) {
+            this.surface = surface;
+            this.systemBlue = systemBlue;
+        }
+    }
+
     private static final class OcrLine {
         final String visible;
         final String normalized;
         final Rect box;
         final BubbleAppearance.Surface surface;
+        final boolean systemBlue;
 
-        OcrLine(String visible, String normalized, Rect box, BubbleAppearance.Surface surface) {
+        OcrLine(String visible, String normalized, Rect box, BubbleAppearance.Surface surface,
+                boolean systemBlue) {
             this.visible = visible;
             this.normalized = normalized;
             this.box = box;
             this.surface = surface;
+            this.systemBlue = systemBlue;
         }
     }
 
@@ -2091,15 +2147,17 @@ public class MainActivity extends AppCompatActivity {
         final Rect box;
         final Float confidence;
         BubbleAppearance.Surface surface;
+        boolean systemBlue;
         boolean originalSampled;
 
         RescueCandidate(String visible, String normalized, Rect box, Float confidence,
-                BubbleAppearance.Surface surface, boolean originalSampled) {
+                BubbleAppearance.Surface surface, boolean systemBlue, boolean originalSampled) {
             this.visible = visible;
             this.normalized = normalized;
             this.box = box;
             this.confidence = confidence;
             this.surface = surface;
+            this.systemBlue = systemBlue;
             this.originalSampled = originalSampled;
         }
     }

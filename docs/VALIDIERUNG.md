@@ -1,5 +1,14 @@
 # Umsetzung und Validierung
 
+## 25.12.2026 · Feste Systemstimme für blaue Pokopia-Dialoge
+
+- **Befund:** Blaue Pokopia-Systemboxen durchliefen wie helle Tierdialoge `detectSpeaker(...)` und `speakerTracker.observe(...)`, sodass OCR-Text oberhalb der Box oder die vorherige Figur die Systemstimme verdrängen konnten.
+- **Umsetzung:**
+  - `BubbleAppearance.isSystemBlue(int[] pixels)` trennt dunkelblaue Systemboxen (`b > 70`, `b > r + 40`, `b > g + 16`, Median-Helligkeit `≤ 165`) von kühl-bläulich gefilmten weißen Tierdialogen (`RGB(200, 215, 248)` o. ä.).
+  - `MainActivity` trägt `systemBlue` über `SurfaceSample`, `OcrLine` und `RescueCandidate` mit. Im `POKOPIA`-Profil erhalten vollständig systemblaue Dialoge fest `NARRATOR` (`Erzähler`), setzen `speakerTracker` zurück und entfernen keine Zeile als vermeintliches Namensschild; `speakerUncertain` bleibt dabei `false`. `GENERIC_LOWER_THIRD` und weiße/kühl-bläuliche Tierdialoge behalten die normale Sprechererkennung.
+- **Tests:** `BubbleAppearanceTest.systemBlueDistinguishesDarkSystemBoxFromCoolWhiteDialogue` sowie `isSystemBlue`-Prüfungen in `BubbleReferenceTest` für `BLUE`- und `GRAY`-Referenzframes (100 % und 80 % Belichtung).
+- **Offene Prüfgrenzen:** Live-Kamera- und Hörabnahme mit echten blauen Systemdialogen und kühl gefilmten Tierdialogen auf dem Pixel 10 Pro steht nach Rollout aus.
+
 ## 25.12.2026 · Erste Dialogzeile oberhalb der Story-Zone-Kante mitnehmen (KAV-09)
 
 - **Live-Logcat-Befund auf dem Pixel 10 Pro (`2410×1080`, `PokopiaTts`):** Bei 2-zeiligen Pokopia-Dialogen (z. B. `Flunschlik`: „Schon wild… Ich bin ja so, …“ / „Da sehen mich die meisten…“) lag Zeile 1 im `1280×720`-Analysebild bei `cy ≈ 0.69` → nach `PreviewCoordinates.toPreviewFraction` exakt auf der oberen Kante `vy = 0.74` von `GameProfile.POKOPIA`. Schon minimale Kamerabewegung oder `row 0` im oberen Blasenrand/Namens-Pill ließ Zeile 1 als `outsideZone`/`surfaceNone` fallen, sodass Zeile 2 stabil wurde und allein vorgelesen wurde (`lines=1`, `Dialog angenommen`).
