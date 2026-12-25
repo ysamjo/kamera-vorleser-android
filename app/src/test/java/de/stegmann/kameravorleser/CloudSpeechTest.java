@@ -89,6 +89,11 @@ public class CloudSpeechTest {
         assertFalse(request.googleBody().contains("pitch"));
         assertTrue(request.googleBody().contains("\"languageCode\":\"de-DE\""));
         assertTrue(request.googleBody().contains("Chirp3-HD-Kore"));
+
+        CloudSpeechRequest repaired = new CloudSpeechRequest("Ãndern schõn Sãckchen Hauptmenů",
+                "voice-a", "de-DE-Chirp3-HD-Kore", "", 1f);
+        assertTrue(repaired.fishBody().contains("Ändern schön Säckchen Hauptmenü"));
+        assertTrue(repaired.googleBody().contains("Ändern schön Säckchen Hauptmenü"));
     }
 
     @Test public void googleByteLimitDoesNotSilentlyTruncateGerman() {

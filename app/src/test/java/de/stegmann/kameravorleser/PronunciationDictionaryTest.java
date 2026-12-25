@@ -20,4 +20,15 @@ public class PronunciationDictionaryTest {
         assertEquals("Hallo – du …", PronunciationDictionary.addNaturalPauses("Hallo - du ..."));
         assertEquals("", PronunciationDictionary.apply(""));
     }
+
+    @Test public void repairsOcrUmlautDiacriticsForGermanSpeech() {
+        assertEquals("Säckchen", PronunciationDictionary.apply("Sãckchen"));
+        assertEquals("Ändern", PronunciationDictionary.apply("Ãndern"));
+        assertEquals("schön", PronunciationDictionary.apply("schõn"));
+        assertEquals("Hauptmenü", PronunciationDictionary.apply("Hauptmenů"));
+        assertEquals("Hauptmenü", PronunciationDictionary.apply("Hauptmenú"));
+        assertEquals("ÄÖÜ äöü", PronunciationDictionary.apply("ÅÔÛ áòū"));
+        assertEquals("Ø 5 cm", PronunciationDictionary.apply("Ø 5 cm"));
+        assertEquals("Pokémonwelt", PronunciationDictionary.apply("Pokémonwelt"));
+    }
 }

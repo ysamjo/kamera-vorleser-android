@@ -77,13 +77,54 @@ final class PronunciationDictionary {
     static String apply(String text) {
         // OCR kann Umlaute als Basisbuchstabe + kombinierendes Zeichen liefern.
         // NFC erhält ä, ö, ü und ß für die deutsche TTS-Engine.
-        String result = Normalizer.normalize(text, Normalizer.Form.NFC);
+        String result = repairOcrUmlauts(Normalizer.normalize(text, Normalizer.Form.NFC));
         for (Map.Entry<String, String> entry : pronunciationDict.entrySet()) {
             // Case-insensitive Ersetzung mit Wortgrenzen
             result = result.replaceAll("(?iu)(?<![\\p{L}\\p{N}_])" + Pattern.quote(entry.getKey())
                     + "(?![\\p{L}\\p{N}_])", Matcher.quoteReplacement(entry.getValue()));
         }
         return result;
+    }
+
+    /**
+     * Ersetzt typische ML-Kit-OCR-Diakritika-Verwechslungen bei deutschen Umlauten.
+     * Französische Akzente auf e/E bleiben unverändert (Pokémon, Pokéball, Pokédex).
+     */
+    static String repairOcrUmlauts(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            char replacement = mapOcrUmlaut(ch);
+            if (replacement != ch) {
+                if (out == null) {
+                    out = new StringBuilder(text.length());
+                    out.append(text, 0, i);
+                }
+                out.append(replacement);
+            } else if (out != null) {
+                out.append(ch);
+            }
+        }
+        return out == null ? text : out.toString();
+    }
+
+    private static char mapOcrUmlaut(char ch) {
+        switch (ch) {
+            case 'Ã': case 'Â': case 'Å': case 'À': case 'Á': case 'Ā': case 'Ă':
+                return 'Ä';
+            case 'ã': case 'â': case 'å': case 'à': case 'á': case 'ā': case 'ă':
+                return 'ä';
+            case 'Õ': case 'Ô': case 'Ò': case 'Ó': case 'Ō': case 'Ŏ':
+                return 'Ö';
+            case 'õ': case 'ô': case 'ò': case 'ó': case 'ō': case 'ŏ':
+                return 'ö';
+            case 'Ũ': case 'Û': case 'Ù': case 'Ú': case 'Ů': case 'Ū': case 'Ŭ':
+                return 'Ü';
+            case 'ũ': case 'û': case 'ù': case 'ú': case 'ů': case 'ū': case 'ŭ':
+                return 'ü';
+            default:
+                return ch;
+        }
     }
 
     static String addNaturalPauses(String text) {

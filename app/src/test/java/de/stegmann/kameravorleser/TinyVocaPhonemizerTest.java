@@ -159,6 +159,24 @@ public class TinyVocaPhonemizerTest {
         assertFalse(Arrays.asList(tagTage.symbols).contains("<unk>"));
     }
 
+    @Test
+    public void phonemizesAendernAndSchoenAndRepairedOcrUmlauts() {
+        TinyVocaSymbols.Phonemized aendern = phonemizer.phonemize("ändern");
+        assertArrayEquals(new String[]{"<bos>", "ɛ", "n", "d", "ɐ", "n", "<eos>"}, aendern.symbols);
+        assertArrayEquals(new long[]{0, 1, 0, 0, 0, 0, 0}, aendern.stress);
+
+        TinyVocaSymbols.Phonemized schoen = phonemizer.phonemize("schön");
+        assertArrayEquals(new String[]{"<bos>", "ʃ", "øː", "n", "<eos>"}, schoen.symbols);
+        assertArrayEquals(new long[]{0, 0, 1, 0, 0}, schoen.stress);
+
+        TinyVocaSymbols.Phonemized repaired = phonemizer.phonemize(
+                PronunciationDictionary.apply("Ãndern schõn Sãckchen Hauptmenů"));
+        TinyVocaSymbols.Phonemized clean = phonemizer.phonemize("Ändern schön Säckchen Hauptmenü");
+        assertArrayEquals(clean.symbols, repaired.symbols);
+        assertArrayEquals(clean.ids, repaired.ids);
+        assertArrayEquals(clean.stress, repaired.stress);
+    }
+
     private static List<GoldenCase> loadGolden() throws Exception {
         try (InputStream input = TinyVocaPhonemizerTest.class.getResourceAsStream("/tinyvoca/golden_g2p.json")) {
             assertTrue("golden_g2p.json missing", input != null);
