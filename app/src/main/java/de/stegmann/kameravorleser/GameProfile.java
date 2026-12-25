@@ -2,10 +2,10 @@ package de.stegmann.kameravorleser;
 
 /** Story-Erkennungszonen pro Spielkontext. Wirkt nur auf `isInStoryRegion`-Ergebnisse. */
 final class GameProfile {
-    /** Bestätigter Pokopia-Stand: Literale wie `BubbleAppearance.inDialogueRegion`. */
-    static final GameProfile POKOPIA = new GameProfile(0.21f, 0.79f, 0.74f, 0.98f, 0.64f, true);
-    /** Weitere Spiele mit Sprechblasen im unteren Drittel, z. B. Zelda Ocarina of Time. */
-    static final GameProfile GENERIC_LOWER_THIRD = new GameProfile(0.15f, 0.85f, 0.55f, 0.98f, 0.45f, false);
+    /** Pokopia-Zone inkl. Handheld-Winkel/Abstand; graue Menüs bleiben durch Namensschild-Pflicht still. */
+    static final GameProfile POKOPIA = new GameProfile(0.10f, 0.90f, 0.54f, 0.98f, 0.44f, true);
+    /** Weitere Spiele mit Sprechblasen in der unteren Hälfte, z. B. Zelda Ocarina of Time. */
+    static final GameProfile GENERIC_LOWER_THIRD = new GameProfile(0.08f, 0.92f, 0.45f, 0.98f, 0.35f, false);
 
     private final float minCenterX, maxCenterX, minCenterY, maxCenterY, minCompanionY;
     private final boolean grayNeedsSpeakerLabel;

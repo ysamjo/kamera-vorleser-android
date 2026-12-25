@@ -34,21 +34,21 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        app:layout_constraintGuide_percent="0.74" />
+        app:layout_constraintGuide_percent="0.54" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/storyLeftGuide"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.23" />
+        app:layout_constraintGuide_percent="0.10" />
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/storyRightGuide"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        app:layout_constraintGuide_percent="0.77" />
+        app:layout_constraintGuide_percent="0.90" />
 
     <View
         android:id="@+id/storyRegion"
@@ -66,13 +66,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="10dp"
+        android:layout_marginBottom="8dp"
         android:background="@drawable/story_label_background"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="10dp"
         android:paddingVertical="5dp"
-        app:layout_constraintStart_toStartOf="@id/storyLeftGuide"
-        app:layout_constraintTop_toTopOf="@id/storyTopGuide">
+        app:layout_constraintBottom_toBottomOf="@id/storyRegion"
+        app:layout_constraintStart_toStartOf="@id/storyLeftGuide">
 
         <ImageView
             android:id="@+id/storyZoneIcon"

@@ -30,10 +30,14 @@ final class BubbleAppearance {
         int halfHeight = Math.max(4, lineHeight);
         int aboveY = Math.min(Math.round(height * .68f),
                 Math.max(0, top - Math.max(3 * lineHeight, Math.round(height * .09f))));
-        // Kurze erste Zeilen beginnen ebenfalls am linken Innenrand der Blase.
-        // Eine symmetrische Mindestbreite würde hier links in die Spielwelt greifen.
-        return new SampleRegion(Math.max(centerX - halfWidth, Math.round(width * .21f)),
-                Math.min(centerX + halfWidth, Math.round(width * .79f)),
+        // Kurze erste Zeilen innerhalb der Standardblase bleiben im Innenbereich;
+        // weiter außen gefilmte Zeilen erhalten einen Zeilenhöhen-Rand um ihren eigenen Text.
+        int minLeft = left >= Math.round(width * .21f)
+                ? Math.round(width * .21f) : Math.max(0, left - lineHeight);
+        int maxRight = right <= Math.round(width * .79f)
+                ? Math.round(width * .79f) : Math.min(width - 1, right + lineHeight);
+        return new SampleRegion(Math.max(centerX - halfWidth, minLeft),
+                Math.min(centerX + halfWidth, maxRight),
                 centerY - halfHeight, centerY + halfHeight, aboveY);
     }
 
@@ -154,7 +158,7 @@ final class BubbleAppearance {
         if (name == null || TextRules.isActionLabel(name) || SpeakerLabels.hasDialogueWords(name)) return false;
         String key = TextRules.normalize(name);
         return !key.isEmpty() && !key.matches(
-                "(lagerbestand|inventar|beschreibung|informationen|aufgaben|aufgabe|ziel|ziele|material|materialien|herstellen|rezept|rezepte|karte|hilfe|einstellungen|status|gegenstände|sammlung|menü)");
+                "(lagerbestand|inventar|beschreibung|informationen|aufgaben|aufgabe|ziel|ziele|material|materialien|herstellen|rezept|rezepte|karte|hilfe|einstellungen|status|gegenstände|sammlung|menü|details|tageszeit|wetter|größe|habitat)");
     }
 
     private static boolean isPanel(int[] pixels, boolean blue) {
