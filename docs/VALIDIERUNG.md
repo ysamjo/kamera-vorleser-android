@@ -1,5 +1,15 @@
 # Umsetzung und Validierung
 
+## 25.12.2026 · Erste Dialogzeile oberhalb der Story-Zone-Kante mitnehmen (KAV-09)
+
+- **Live-Logcat-Befund auf dem Pixel 10 Pro (`2410×1080`, `PokopiaTts`):** Bei 2-zeiligen Pokopia-Dialogen (z. B. `Flunschlik`: „Schon wild… Ich bin ja so, …“ / „Da sehen mich die meisten…“) lag Zeile 1 im `1280×720`-Analysebild bei `cy ≈ 0.69` → nach `PreviewCoordinates.toPreviewFraction` exakt auf der oberen Kante `vy = 0.74` von `GameProfile.POKOPIA`. Schon minimale Kamerabewegung oder `row 0` im oberen Blasenrand/Namens-Pill ließ Zeile 1 als `outsideZone`/`surfaceNone` fallen, sodass Zeile 2 stabil wurde und allein vorgelesen wurde (`lines=1`, `Dialog angenommen`).
+- **Umsetzung:**
+  - `GameProfile.inCompanionZone(...)` erweitert die Suchzone ausschließlich für Begleitzeilen um `0.10` nach oben (`POKOPIA`: `0.64–0.98`, `GENERIC_LOWER_THIRD`: `0.45–0.98`); `inZone(...)` bleibt unverändert.
+  - Neue Android-freie Klasse `StoryCompanionLines`: prüft geometrische Zugehörigkeit (gleiche Schriftgröße, direkt oberhalb oder selbe visuelle Zeile), schließt reine Namensschilder (`isPlainSpeakerLabel`) aus und bietet `inwardSampleBox(...)` gegen Rand-/Namens-Pill-Treffer in `row 0`.
+  - `MainActivity.analyze(...)` rettet nach dem ersten Durchlauf nur Kandidaten, die an eine bereits bestätigte `OcrLine` passen und dieselbe bestätigte `Surface` (`BLUE`/`GRAY`/`OUTLINED`) teilen; gerettete `GRAY`-Zeilen werden weiterhin in `grayLines` geführt und `detectSpeaker(...)` läuft erst danach. `OCR-Story` loggt zusätzlich `rescued=` sowie bei `lines=1` mit verworfenen Zeilen `out=`, `none=` und `samples=[...]`.
+- **Tests:** `StoryCompanionLinesTest` (6 Tests) und `GameProfileTest.companionZoneExtendsUpwardWithoutChangingPrimaryZone`; Debug-Build, Lint und Unit-Tests per Gradle geprüft.
+- **Offene Prüfgrenzen:** Live-Kamera- und Hörabnahme mit mehrzeiligen Pokopia-Dialogen auf dem Pixel 10 Pro nach Rollout steht unmittelbar aus; Unit-Tests ersetzen keinen realen Kameratest.
+
 ## 21.12.2026 · Story-Zone-Mapping (`fillCenter`), dynamisches `aboveY` & OCR-Diagnose-Logging (KAV-09 / KAV-16)
 
 - **Gerätebefund auf dem Pixel 10 Pro (`2410×1080`, `2.23:1`, TinyVoca aktiv):** `Probehören` synthetisierte und spielte beide Test-WAVs erfolgreich lokal ab (`files/tinyvoca-cache/`), während echte Pokopia-Dialoge (`Zirpeise`, `Gierspenst`, `Dieses Habitat …`) im `1280×720`-Analysebild bei `cy = 0.68–0.73` lagen und wegen des vertikalen `PreviewView.FILL_CENTER`-Crops gegen `minCenterY = 0.74` als `outside` verworfen wurden.

@@ -876,6 +876,7 @@ public class MainActivity extends AppCompatActivity {
 
         List<OcrLine> storyLines = new ArrayList<>();
         List<OcrLine> grayLines = new ArrayList<>();
+        List<RescueCandidate> rescueCandidates = new ArrayList<>();
 
         // OCR-Konfidenz berechnen (Durchschnitt aller TextLines)
         float totalConfidence = 0f;
@@ -891,29 +892,36 @@ public class MainActivity extends AppCompatActivity {
                 totalLines++;
                 String visible = line.getText().trim().replaceAll("\\s+", " ");
                 Rect box = line.getBoundingBox();
+                String normalized = normalize(visible);
+                boolean passesBaseFilter = passesBaseStoryFilter(visible, normalized);
                 if (!isInStoryRegion(box, frameWidth, frameHeight)) {
                     outsideZone++;
                     sampleCount = appendFilterSample(samples, sampleCount, box,
                             frameWidth, frameHeight, "OUT", visible);
+                    if (passesBaseFilter && isInCompanionRegion(box, frameWidth, frameHeight)) {
+                        rescueCandidates.add(new RescueCandidate(visible, normalized, box,
+                                line.getConfidence(), BubbleAppearance.Surface.NONE, false));
+                    }
                     continue;
                 }
                 BubbleAppearance.Surface surface = bubbleSurface(imageProxy, box, rotation);
-                String normalized = normalize(visible);
                 if (surface == BubbleAppearance.Surface.NONE) {
                     surfaceNone++;
                     sampleCount = appendFilterSample(samples, sampleCount, box,
                             frameWidth, frameHeight, "NONE", visible);
+                    if (passesBaseFilter) {
+                        rescueCandidates.add(new RescueCandidate(visible, normalized, box,
+                                line.getConfidence(), BubbleAppearance.Surface.NONE, true));
+                    }
                     continue;
                 }
-                if ((normalized.length() < 3 && !TextRules.hasDialogueText(normalized))
-                        || isActionLabel(visible)
-                        || isNonStoryNotification(normalized)) {
+                if (!passesBaseFilter) {
                     filteredOther++;
                     sampleCount = appendFilterSample(samples, sampleCount, box,
                             frameWidth, frameHeight, surface.name(), visible);
                     continue;
                 }
-                OcrLine storyLine = new OcrLine(visible, normalized, box);
+                OcrLine storyLine = new OcrLine(visible, normalized, box, surface);
                 storyLines.add(storyLine);
                 if (surface == BubbleAppearance.Surface.GRAY) grayLines.add(storyLine);
                 // Konfidenz aus der TextLine sammeln (TextBlock hat keine getConfidence() Methode)
@@ -922,6 +930,73 @@ public class MainActivity extends AppCompatActivity {
                     totalConfidence += lineConfidence;
                     confidenceCount++;
                 }
+            }
+        }
+
+        int rescued = 0;
+        if (!storyLines.isEmpty() && !rescueCandidates.isEmpty()) {
+            rescueCandidates.sort(Comparator
+                    .comparingInt((RescueCandidate c) -> c.box.bottom).reversed()
+                    .thenComparingInt(c -> c.box.left));
+            boolean[] done = new boolean[rescueCandidates.size()];
+            for (int pass = 0; pass < 2; pass++) {
+                boolean changed = false;
+                for (int i = 0; i < rescueCandidates.size(); i++) {
+                    if (done[i]) continue;
+                    RescueCandidate candidate = rescueCandidates.get(i);
+                    StoryTextAssembler.Line candidateLine = new StoryTextAssembler.Line(
+                            candidate.visible, candidate.box.left, candidate.box.top,
+                            candidate.box.right, candidate.box.bottom);
+                    List<OcrLine> geometricAnchors = null;
+                    for (OcrLine anchor : storyLines) {
+                        if (anchor.box == null) continue;
+                        StoryTextAssembler.Line anchorLine = new StoryTextAssembler.Line(
+                                anchor.visible, anchor.box.left, anchor.box.top,
+                                anchor.box.right, anchor.box.bottom);
+                        if (StoryCompanionLines.isCompanionOf(candidateLine, anchorLine, frameWidth)) {
+                            if (geometricAnchors == null) geometricAnchors = new ArrayList<>();
+                            geometricAnchors.add(anchor);
+                        }
+                    }
+                    if (geometricAnchors == null) continue;
+                    BubbleAppearance.Surface surface = candidate.surface;
+                    if (surface == BubbleAppearance.Surface.NONE && !candidate.originalSampled) {
+                        surface = bubbleSurface(imageProxy, candidate.box, rotation);
+                        candidate.originalSampled = true;
+                    }
+                    if (surface == BubbleAppearance.Surface.NONE) {
+                        int[] shifted = StoryCompanionLines.inwardSampleBox(
+                                candidate.box.left, candidate.box.top,
+                                candidate.box.right, candidate.box.bottom, frameHeight);
+                        surface = bubbleSurface(imageProxy,
+                                new Rect(shifted[0], shifted[1], shifted[2], shifted[3]), rotation);
+                    }
+                    if (surface == BubbleAppearance.Surface.NONE) {
+                        done[i] = true;
+                        continue;
+                    }
+                    candidate.surface = surface;
+                    boolean matchesSurface = false;
+                    for (OcrLine anchor : geometricAnchors) {
+                        if (anchor.surface == surface) {
+                            matchesSurface = true;
+                            break;
+                        }
+                    }
+                    if (!matchesSurface) continue;
+                    OcrLine rescuedLine = new OcrLine(candidate.visible, candidate.normalized,
+                            candidate.box, surface);
+                    storyLines.add(rescuedLine);
+                    if (surface == BubbleAppearance.Surface.GRAY) grayLines.add(rescuedLine);
+                    if (candidate.confidence != null) {
+                        totalConfidence += candidate.confidence;
+                        confidenceCount++;
+                    }
+                    done[i] = true;
+                    rescued++;
+                    changed = true;
+                }
+                if (!changed) break;
             }
         }
 
@@ -962,11 +1037,19 @@ public class MainActivity extends AppCompatActivity {
                     + " rot=" + rotation
                     + " samples=[" + samples + "]");
         } else if (!storyLines.isEmpty()) {
-            android.util.Log.d("PokopiaTts", "OCR-Story: lines=" + storyLines.size()
-                    + " speaker=" + detectedSpeaker
-                    + " grayDrop=" + grayDropped
-                    + " profile=" + profileName
-                    + " txt=\"" + clipLog(visibleStory, 28) + "\"");
+            StringBuilder storyLog = new StringBuilder("OCR-Story: lines=")
+                    .append(storyLines.size())
+                    .append(" speaker=").append(detectedSpeaker)
+                    .append(" grayDrop=").append(grayDropped);
+            if (rescued > 0) storyLog.append(" rescued=").append(rescued);
+            storyLog.append(" profile=").append(profileName)
+                    .append(" txt=\"").append(clipLog(visibleStory, 28)).append("\"");
+            if (storyLines.size() == 1 && (outsideZone > 0 || surfaceNone > 0)) {
+                storyLog.append(" out=").append(outsideZone)
+                        .append(" none=").append(surfaceNone)
+                        .append(" samples=[").append(samples).append("]");
+            }
+            android.util.Log.d("PokopiaTts", storyLog.toString());
         }
         return new RecognitionAnalysis(storyLines, detectedSpeaker, visibleStory, visibleFirstLine,
                 normalizedStory, totalConfidence, confidenceCount, false, now);
@@ -1609,6 +1692,12 @@ public class MainActivity extends AppCompatActivity {
                 && BubbleAppearance.isCharacterLabel(text);
     }
 
+    private boolean passesBaseStoryFilter(String visible, String normalized) {
+        return (normalized.length() >= 3 || TextRules.hasDialogueText(normalized))
+                && !isActionLabel(visible)
+                && !isNonStoryNotification(normalized);
+    }
+
     private boolean isInStoryRegion(Rect box, int frameWidth, int frameHeight) {
         if (box == null || frameWidth <= 0 || frameHeight <= 0) return false;
         Size view = previewSize;
@@ -1622,6 +1711,21 @@ public class MainActivity extends AppCompatActivity {
                 box.centerX() / (float) frameWidth, box.bottom / (float) frameHeight,
                 frameWidth, frameHeight, viewWidth, viewHeight);
         return gameProfile.inZone(viewBottom[0], viewBottom[1]);
+    }
+
+    private boolean isInCompanionRegion(Rect box, int frameWidth, int frameHeight) {
+        if (box == null || frameWidth <= 0 || frameHeight <= 0) return false;
+        Size view = previewSize;
+        int viewWidth = view.getWidth();
+        int viewHeight = view.getHeight();
+        float[] viewCenter = PreviewCoordinates.toPreviewFraction(
+                box.centerX() / (float) frameWidth, box.centerY() / (float) frameHeight,
+                frameWidth, frameHeight, viewWidth, viewHeight);
+        if (gameProfile.inCompanionZone(viewCenter[0], viewCenter[1])) return true;
+        float[] viewBottom = PreviewCoordinates.toPreviewFraction(
+                box.centerX() / (float) frameWidth, box.bottom / (float) frameHeight,
+                frameWidth, frameHeight, viewWidth, viewHeight);
+        return gameProfile.inCompanionZone(viewBottom[0], viewBottom[1]);
     }
 
 
@@ -1971,11 +2075,32 @@ public class MainActivity extends AppCompatActivity {
         final String visible;
         final String normalized;
         final Rect box;
+        final BubbleAppearance.Surface surface;
 
-        OcrLine(String visible, String normalized, Rect box) {
+        OcrLine(String visible, String normalized, Rect box, BubbleAppearance.Surface surface) {
             this.visible = visible;
             this.normalized = normalized;
             this.box = box;
+            this.surface = surface;
+        }
+    }
+
+    private static final class RescueCandidate {
+        final String visible;
+        final String normalized;
+        final Rect box;
+        final Float confidence;
+        BubbleAppearance.Surface surface;
+        boolean originalSampled;
+
+        RescueCandidate(String visible, String normalized, Rect box, Float confidence,
+                BubbleAppearance.Surface surface, boolean originalSampled) {
+            this.visible = visible;
+            this.normalized = normalized;
+            this.box = box;
+            this.confidence = confidence;
+            this.surface = surface;
+            this.originalSampled = originalSampled;
         }
     }
 
