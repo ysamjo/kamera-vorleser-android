@@ -40,4 +40,23 @@ public class GameProfileTest {
         assertTrue(GameProfile.POKOPIA.grayNeedsSpeakerLabel());
         assertFalse(GameProfile.GENERIC_LOWER_THIRD.grayNeedsSpeakerLabel());
     }
+
+    @Test public void companionZoneExtendsUpwardWithoutChangingPrimaryZone() {
+        GameProfile pokopia = GameProfile.POKOPIA;
+        assertFalse(pokopia.inZone(.5f, .69f));
+        assertTrue(pokopia.inCompanionZone(.5f, .64f));
+        assertTrue(pokopia.inCompanionZone(.5f, .69f));
+        assertTrue(pokopia.inCompanionZone(.5f, .98f));
+        assertFalse(pokopia.inCompanionZone(.5f, .63f));
+        assertFalse(pokopia.inCompanionZone(.5f, .99f));
+        assertFalse(pokopia.inCompanionZone(.20f, .70f));
+
+        GameProfile generic = GameProfile.GENERIC_LOWER_THIRD;
+        assertFalse(generic.inZone(.5f, .50f));
+        assertTrue(generic.inCompanionZone(.5f, .45f));
+        assertTrue(generic.inCompanionZone(.5f, .50f));
+        assertTrue(generic.inCompanionZone(.5f, .98f));
+        assertFalse(generic.inCompanionZone(.5f, .44f));
+        assertFalse(generic.inCompanionZone(.5f, .99f));
+    }
 }
