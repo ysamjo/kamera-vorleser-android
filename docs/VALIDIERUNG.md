@@ -1,5 +1,12 @@
 # Umsetzung und Validierung
 
+## 25.12.2026 · OCR-Umlaut-Diakritika vor TTS reparieren
+
+- **Befund:** Im TinyVoca-Lexikon (`lexicon.dlex`) sind `ändern` (`ˈɛ n d ɐ n`) und `schön` (`ʃ ˈøː n`) exakt hinterlegt. Im Live-Logcat traten jedoch ML-Kit-Verlesungen wie `Sãckchen`, `Hauptmenú` und `Hauptmenů` auf; `TinyVocaNormalizer` (`DE_WORD = [A-Za-zÄÖÜäöüß]`) überspringt solche Zeichen, sodass Wörter zerfallen oder buchstabiert werden.
+- **Umsetzung:** `PronunciationDictionary.repairOcrUmlauts(...)` ersetzt typische Diakritika-Verwechslungen auf `a`/`o`/`u` (Groß-/Kleinschreibung) direkt nach `NFC`-Normalisierung in `ä`/`ö`/`ü` (`ÃÂÅÀÁĀĂ`→`Ä`, `ÕÔÒÓŌŎ`→`Ö`, `ŨÛÙÚŮŪŬ`→`Ü` inkl. Kleinbuchstaben) — für TinyVoca, lokales Android-TTS und via `CloudSpeechRequest` auch für Cloud-TTS. `Ø`/`ø` (Durchmesser/Durchschnitt), Akzente auf `e`/`E` (`Pokémon`, `Pokéball`, `Pokédex`) und `TinyVocaNormalizer` bleiben unverändert.
+- **Tests:** `PronunciationDictionaryTest.repairsOcrUmlautDiacriticsForGermanSpeech` und `TinyVocaPhonemizerTest.phonemizesAendernAndSchoenAndRepairedOcrUmlauts`.
+- **Offene Prüfgrenzen:** Hörabnahme mit realen Dialogen (insbesondere `ändern`/`schön` und gewählter TinyVoca-Stimme) auf dem Pixel 10 Pro steht nach Rollout aus.
+
 ## 25.12.2026 · Story-Zone und Blasenabtastung für Handheld-Kameraposition erweitert (KAV-09)
 
 - **Live-Logcat-Befund (25.12.2026, 10:55):** Beim normalen Halten vor TV/Switch lagen echte weiße Pokopia-Sprechblasen (`Corasonn`: `"Ach, natürlich...! Man isst…"`, `"das Innere!"`, `"Oh! Für dieses hier zum Beis…"`) bei `cx = 0.18–0.31`, `vy = 0.69–0.73` und wurden gegen die enge `POKOPIA`-Zone (`cx = 0.21–0.79`, `cy = 0.74–0.98`) als `OUT` verworfen.
