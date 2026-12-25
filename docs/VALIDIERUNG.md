@@ -1,5 +1,16 @@
 # Umsetzung und Validierung
 
+## 25.12.2026 · Story-Zone und Blasenabtastung für Handheld-Kameraposition erweitert (KAV-09)
+
+- **Live-Logcat-Befund (25.12.2026, 10:55):** Beim normalen Halten vor TV/Switch lagen echte weiße Pokopia-Sprechblasen (`Corasonn`: `"Ach, natürlich...! Man isst…"`, `"das Innere!"`, `"Oh! Für dieses hier zum Beis…"`) bei `cx = 0.18–0.31`, `vy = 0.69–0.73` und wurden gegen die enge `POKOPIA`-Zone (`cx = 0.21–0.79`, `cy = 0.74–0.98`) als `OUT` verworfen.
+- **Umsetzung:**
+  - `GameProfile.POKOPIA`: auf `cx ∈ [0.10, 0.90]`, `cy ∈ [0.54, 0.98]` (`minCompanionY = 0.44f`) erweitert; `grayNeedsSpeakerLabel` bleibt `true`.
+  - `GameProfile.GENERIC_LOWER_THIRD`: auf `cx ∈ [0.08, 0.92]`, `cy ∈ [0.45, 0.98]` (`minCompanionY = 0.35f`) erweitert (umfasst `POKOPIA` weiterhin vollständig).
+  - `BubbleAppearance.sampleRegion(...)` klemmt nur dann an `0.21*w` / `0.79*w`, wenn die Zeile selbst darin liegt; weiter außen gefilmte Zeilen erhalten einen `lineHeight`-Rand um ihren eigenen Text. `isCharacterLabel(...)` schließt zusätzlich `details`, `tageszeit`, `wetter`, `größe` und `habitat` aus.
+  - `activity_main.xml`: goldene Story-Zone an `POKOPIA` angeglichen (`0.54`, `0.10–0.90`).
+- **Tests:** `GameProfileTest`, `PreviewCoordinatesTest` und `BubbleAppearanceTest` angepasst/ergänzt; historische 16:9-Referenztests in `BubbleReferenceTest` bleiben unverändert grün.
+- **Offene Prüfgrenzen:** Live-Kamera- und Hörabnahme im Handheld-Abstand (weiße Dialoge + Habitat-/Menü-Abweisung) auf dem Pixel 10 Pro steht nach Rollout aus.
+
 ## 25.12.2026 · Pokémon-Namensschild in der Story-Zone nicht mitvorlesen
 
 - **Live-Logcat-Befund (25.12.2026, 10:36–10:37):** Fiel das Namensschild (`Garstella`, `Knirfish`, `Robball` bei `cy = 0.68–0.69`, `vy = 0.73–0.74`) selbst in `isInStoryRegion` + `bubbleSurface`, landete es in `storyLines`. `detectSpeaker` verwarf den Treffer von `detectSpeakerNearStory` wegen `if (!isStoryLine) return relative;`, sodass `detectedSpeaker` `null` blieb und der Name mitvorgelesen wurde (`lines=2 speaker=null txt="Garstella Verwandelst d-du d…"`).

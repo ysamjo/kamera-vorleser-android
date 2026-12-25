@@ -14,22 +14,19 @@ public class PreviewCoordinatesTest {
         float[] cy69 = PreviewCoordinates.toPreviewFraction(0.50f, 0.69f, 1280, 720, 2410, 1080);
         assertEquals(0.50f, cy69[0], 0.0001f);
         assertEquals(0.7385f, cy69[1], 0.001f);
-        assertFalse(GameProfile.POKOPIA.inZone(cy69[0], cy69[1]));
+        assertTrue(GameProfile.POKOPIA.inZone(cy69[0], cy69[1]));
 
-        float[] bottom705 = PreviewCoordinates.toPreviewFraction(0.50f, 0.705f, 1280, 720, 2410, 1080);
-        assertEquals(0.7573f, bottom705[1], 0.001f);
-        assertTrue(GameProfile.POKOPIA.inZone(bottom705[0], bottom705[1]));
+        float[] cy65 = PreviewCoordinates.toPreviewFraction(0.30f, 0.65f, 1280, 720, 2410, 1080);
+        assertEquals(0.688f, cy65[1], 0.001f);
+        assertTrue(GameProfile.POKOPIA.inZone(cy65[0], cy65[1]));
 
         float[] cy73 = PreviewCoordinates.toPreviewFraction(0.50f, 0.73f, 1280, 720, 2410, 1080);
         assertEquals(0.7887f, cy73[1], 0.001f);
         assertTrue(GameProfile.POKOPIA.inZone(cy73[0], cy73[1]));
 
-        float[] speakerCenter = PreviewCoordinates.toPreviewFraction(0.35f, 0.64f, 1280, 720, 2410, 1080);
-        float[] speakerBottom = PreviewCoordinates.toPreviewFraction(0.35f, 0.655f, 1280, 720, 2410, 1080);
-        assertEquals(0.6757f, speakerCenter[1], 0.001f);
-        assertEquals(0.6946f, speakerBottom[1], 0.001f);
-        assertFalse(GameProfile.POKOPIA.inZone(speakerCenter[0], speakerCenter[1]));
-        assertFalse(GameProfile.POKOPIA.inZone(speakerBottom[0], speakerBottom[1]));
+        float[] upperHalf = PreviewCoordinates.toPreviewFraction(0.35f, 0.45f, 1280, 720, 2410, 1080);
+        assertEquals(0.437f, upperHalf[1], 0.001f);
+        assertFalse(GameProfile.POKOPIA.inZone(upperHalf[0], upperHalf[1]));
     }
 
     @Test public void narrowerViewCropsHorizontalSymmetrically() {

@@ -117,4 +117,22 @@ public class BubbleAppearanceTest {
         for (int i = 0; i < 18; i++) clipped[i] = -1;
         assertFalse(BubbleAppearance.isSystemBlue(clipped));
     }
+
+    @Test public void sampleRegionSurroundsOuterLinesAndRejectsPokopiaUiHeadings() {
+        // Links verschobene Zeile (cx=0.20 in 1280x720): Abtastung darf nicht rechts von left starten.
+        BubbleAppearance.SampleRegion leftShifted = BubbleAppearance.sampleRegion(
+                180, 480, 330, 506, 1280, 720);
+        assertTrue(leftShifted.x(0) < 180);
+        assertTrue(leftShifted.x(8) > 330);
+
+        // Rechts verschobene Zeile (cx=0.80 in 1280x720): Abtastung darf nicht links von right enden.
+        BubbleAppearance.SampleRegion rightShifted = BubbleAppearance.sampleRegion(
+                950, 480, 1100, 506, 1280, 720);
+        assertTrue(rightShifted.x(0) < 950);
+        assertTrue(rightShifted.x(8) > 1100);
+
+        for (String heading : new String[]{"Details", "Tageszeit", "Wetter", "Größe", "Habitat"}) {
+            assertFalse(heading, BubbleAppearance.isCharacterLabel(heading));
+        }
+    }
 }
