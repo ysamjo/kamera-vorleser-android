@@ -1082,12 +1082,12 @@ public class MainActivity extends AppCompatActivity {
                 confidenceText.setVisibility(View.VISIBLE);
             }
             if (analysis.resultBlank) {
-                clearPendingStoryIfStale(now);
+                clearPendingStoryIfStale(frameStartedAt);
                 confidenceText.setVisibility(View.GONE);
                 return;
             }
             if (analysis.storyLines.isEmpty()) {
-                clearPendingStoryIfStale(now);
+                clearPendingStoryIfStale(frameStartedAt);
                 applySpeakerTheme(NARRATOR);
                 setReadableDialogue(null);
                 speakerText.setText("BEREIT");
@@ -1100,7 +1100,7 @@ public class MainActivity extends AppCompatActivity {
             }
             if (analysis.visibleStory.isBlank()) {
                 logSkip("visibleStory.isBlank");
-                clearPendingStoryIfStale(now);
+                clearPendingStoryIfStale(frameStartedAt);
                 return;
             }
             if (analysis.systemDialogue) {
@@ -1136,30 +1136,48 @@ public class MainActivity extends AppCompatActivity {
             }
 
             setReadableDialogue(analysis.visibleStory, analysis.systemDialogue);
-            boolean stable = dialogueStability.accept(analysis.visibleStory, now);
+            boolean stable = dialogueStability.accept(analysis.visibleStory, frameStartedAt);
             if (!ttsReady) {
                 logSkip("ttsNotReady engine=" + selectedEngine + " cloud=" + cloudSpeechEnabled);
                 return;
             }
             boolean idle = speechQueue.size() == 0;
-            if (cloudSpeechEnabled && storyAudioIndex.size() > 0 && !stable && !speakerTracker.waitForName()) {
-                if (earlyPrefixStability.accept(analysis.visibleFirstLine, now)) {
+            boolean waitingForName = false;
+            if (gameProfile == GameProfile.POKOPIA && storyAudioIndex.size() > 0 && !stable) {
+                if (earlyPrefixStability.accept(analysis.visibleFirstLine, frameStartedAt)) {
                     StoryAudioIndex.Match early = storyAudioIndex.matchEarlyPrefix(
                             currentSpeaker, analysis.visibleFirstLine, speakerUncertain);
-                    if (early != null && trySpeakStoryPack(early, speakerUncertain, frameStartedAt)) {
-                        return;
+                    if (early != null) {
+                        waitingForName = speakerTracker.waitForName();
+                        if (!waitingForName && trySpeakStoryPack(early, speakerUncertain, frameStartedAt)) {
+                            return;
+                        }
                     }
                 }
             }
-            if (!stable || speakerTracker.waitForName()) {
-                logSkip("unstable stable=" + stable + " waitName=" + speakerTracker.waitForName()
+            if (!stable) {
+                logSkip("unstable stable=false waitName=" + waitingForName
                         + " speaker=" + currentSpeaker);
+                if (idle) showStatus("Prüfe Dialog …", true);
+                return;
+            }
+            if (speakerTracker.waitForName()) {
+                logSkip("unstable stable=true waitName=true speaker=" + currentSpeaker);
                 if (idle) showStatus("Prüfe Dialog …", true);
                 return;
             }
 
             if (interruptedDialogueKey != null) {
-                if (DialogueHistory.matches(interruptedDialogueKey, DialogueHistory.key(currentSpeaker, analysis.normalizedStory))) {
+                boolean sameInterrupted = DialogueHistory.matches(
+                        interruptedDialogueKey, DialogueHistory.key(currentSpeaker, analysis.normalizedStory));
+                if (!sameInterrupted && speakerUncertain) {
+                    int sep = interruptedDialogueKey.indexOf('\u001f');
+                    if (sep >= 0) {
+                        sameInterrupted = DialogueHistory.matches(interruptedDialogueKey,
+                                interruptedDialogueKey.substring(0, sep) + "\u001f" + analysis.normalizedStory);
+                    }
+                }
+                if (sameInterrupted) {
                     logSkip("interruptedDialogueKey speaker=" + currentSpeaker);
                     if (idle) showInterruptedSpeech();
                     return;
@@ -1190,7 +1208,7 @@ public class MainActivity extends AppCompatActivity {
                 if (idle) showStatus("Bereits vorgelesen · zum Wiederholen tippen", true);
                 return;
             }
-            if (cloudSpeechEnabled && storyAudioIndex.size() > 0) {
+            if (cloudSpeechEnabled && gameProfile == GameProfile.POKOPIA && storyAudioIndex.size() > 0) {
                 StoryAudioIndex.Match full = storyAudioIndex.matchFull(currentSpeaker, analysis.visibleStory, speakerUncertain);
                 if (full != null && TextRules.similarEnough(normalize(unread), full.entry.textNorm)) {
                     String effectiveSpeaker = speakerUncertain ? full.entry.speaker : currentSpeaker;
@@ -1403,7 +1421,7 @@ public class MainActivity extends AppCompatActivity {
 
         boolean speakerUncertain = !readableSystemDialogue
                 && normalize(currentSpeaker).equals(normalize(NARRATOR));
-        if (cloudSpeechEnabled && storyAudioIndex.size() > 0) {
+        if (cloudSpeechEnabled && gameProfile == GameProfile.POKOPIA && storyAudioIndex.size() > 0) {
             StoryAudioIndex.Match packMatch = storyAudioIndex.matchFull(currentSpeaker, text, speakerUncertain);
             if (packMatch != null) {
                 stopSpeech();
@@ -1455,8 +1473,13 @@ public class MainActivity extends AppCompatActivity {
         if (awaitsOverlap) return true;
         if (speechQueue.size() < MAX_QUEUED_UTTERANCES
                 || !normalize(effectiveSpeaker).equals(cachedSpeaker)) {
-            if (!submitStoryPack(match, effectiveSpeaker)) return false;
-            android.util.Log.d("PokopiaTts", "Story-Pack angenommen (Frühstart), Frame bis Übergabe "
+            boolean accepted = cloudSpeechEnabled
+                    ? submitStoryPack(match, effectiveSpeaker)
+                    : submitEarlyPreRecognizedText(match, effectiveSpeaker);
+            if (!accepted) return false;
+            android.util.Log.d("PokopiaTts", (cloudSpeechEnabled
+                    ? "Story-Pack angenommen (Frühstart), Frame bis Übergabe "
+                    : "Story-Pack Frühstart (Offline-TTS), Frame bis Übergabe ")
                     + (android.os.SystemClock.elapsedRealtime() - frameStartedAt) + " ms");
             return true;
         }
@@ -1473,6 +1496,18 @@ public class MainActivity extends AppCompatActivity {
         if (!accepted) return false;
         cachedSpeaker = normalize(speaker);
         dialogueHistory.begin(historyKey);
+        speakerTracker.markSent();
+        lastSpokenNormalized = match.entry.textNorm;
+        lastSpokenSpeaker = normalize(speaker);
+        return true;
+    }
+
+    private boolean submitEarlyPreRecognizedText(StoryAudioIndex.Match match, String speaker) {
+        if (!ttsReady || paused || !foreground || destroyed || cloudSpeechEnabled) return false;
+        if (speechQueue.size() == 0) {
+            showStatus("Frühstart · Text vorerkannt …", true);
+        }
+        if (!speak(match.entry.text, speaker, match.entry.textNorm)) return false;
         speakerTracker.markSent();
         lastSpokenNormalized = match.entry.textNorm;
         lastSpokenSpeaker = normalize(speaker);

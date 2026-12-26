@@ -178,4 +178,32 @@ public class StoryAudioIndexTest {
         stability.reset();
         assertFalse(stability.accept("Andere Zeile fängt jetzt an!", 2840L));
     }
+
+    @Test
+    public void offlineEarlyPrefixWithUncertainSpeakerPreventsDuplicateAfterConfirmation() throws IOException {
+        File pack = temp.newFolder("pack-offline-early");
+        writeFile(new File(pack, "audio/1.ogg"), "1");
+        String fullText = "Wir bauen heute eine große Brücke über den Fluss!";
+        writeFile(new File(pack, "index.jsonl"),
+                "{\"id\":\"1\",\"speaker\":\"Pikachu\",\"text\":\"" + fullText
+                        + "\",\"first_line\":\"Wir bauen heute eine große Brücke\",\"audio\":\"audio/1.ogg\"}\n");
+
+        StoryAudioIndex index = StoryAudioIndex.load(pack);
+        StoryAudioIndex.Match early = index.matchEarlyPrefix("Erzähler",
+                "Wir bauen heute eine große Brücke", true);
+        assertNotNull(early);
+        assertTrue(early.earlyPrefix);
+        assertEquals("Pikachu", early.entry.speaker);
+
+        DialogueHistory history = new DialogueHistory(20);
+        String key = DialogueHistory.key(early.entry.speaker, early.entry.textNorm);
+        history.begin(key);
+
+        // Während Sprecher noch unsicher ist und sobald er als Pikachu bestätigt wird: kein zweiter Start.
+        assertTrue(history.wasSpokenAnywhere(TextRules.normalize(fullText)));
+        assertTrue(history.wasSpoken("Pikachu", TextRules.normalize(fullText)));
+        assertTrue(history.finish(key, true));
+        assertTrue(history.wasSpokenAnywhere(TextRules.normalize(fullText)));
+        assertTrue(history.wasSpoken("Pikachu", TextRules.normalize(fullText)));
+    }
 }

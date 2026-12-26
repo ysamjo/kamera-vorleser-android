@@ -1,5 +1,15 @@
 # Umsetzung und Validierung
 
+## 26.12.2026 · Früherer Vorlesestart & Pre-Erkennung im Offline-/TinyVoca-Modus
+
+- **Befund:** Auf dem Pixel 10 Pro ist TinyVoca aktiv (`cloudSpeechEnabled = false`), obwohl das komplette Hauptstory-Pack (`Domtendo #1–#28`, `2.520` Einträge) unter `files/story-pack/` liegt und geladen wird. Da alle Story-Pack-Lookups in `MainActivity` an `cloudSpeechEnabled` gekoppelt waren, blieb die Pre-Erkennung (Early-Prefix) im TinyVoca-Modus ungenutzt. Zudem nutzte `applyAnalysis` für `DialogueStability` `analysis.now` (nach ML Kit) statt `frameStartedAt`; bei schwankender ML-Kit-Laufzeit konnte ein zweiter Frame knapp unter `120 ms` fallen und unnötig auf einen dritten Frame warten.
+- **Umsetzung:**
+  - `DialogueStability`: `ANALYSIS_INTERVAL_MS` `120 → 80 ms`, `SENTENCE_END_QUIET_MS` `120 → 70 ms` (bewusst unter `ANALYSIS_INTERVAL_MS` als Jitter-Schutz) und `NO_PUNCTUATION_QUIET_MS` `420 → 240 ms`. Zwei identische OCR-Frames bleiben Pflicht.
+  - `MainActivity.applyAnalysis`: `clearPendingStoryIfStale`, `dialogueStability.accept` und `earlyPrefixStability.accept` nutzen jetzt `frameStartedAt`.
+  - Pre-Erkennung (`StoryAudioIndex.matchEarlyPrefix`) läuft im `POKOPIA`-Profil nun auch ohne Cloud-TTS (`submitEarlyPreRecognizedText` spricht den vorerkannten Volltext über TinyVoca/lokales TTS und sperrt ihn per `DialogueHistory`). Im Cloud-Modus bleibt die `.ogg`-Wiedergabe unverändert; die Cloud-Volltext-Lookups (`applyAnalysis`, `readNow`) prüfen nun ebenfalls `gameProfile == GameProfile.POKOPIA`.
+- **Tests:** `DialogueStabilityTest` (inkl. Jitter-Schutz-Assertion `ANALYSIS_INTERVAL_MS > SENTENCE_END_QUIET_MS`) und `StoryAudioIndexTest.offlineEarlyPrefixWithUncertainSpeakerPreventsDuplicateAfterConfirmation` ergänzt; Build, Lint und Unit-Tests per Gradle geprüft.
+- **Offene Prüfgrenzen:** Reale Live-Kamera- und Hörabnahme vor der Switch 2 für Early-Prefix-Frühstart, Typewriter-Ruhezeit (`240 ms` ohne Satzzeichen) und tatsächliche Startlatenz auf dem Pixel 10 Pro steht nach Rollout aus.
+
 ## 25.12.2026 · OCR-Umlaut-Diakritika vor TTS reparieren
 
 - **Befund:** Im TinyVoca-Lexikon (`lexicon.dlex`) sind `ändern` (`ˈɛ n d ɐ n`) und `schön` (`ʃ ˈøː n`) exakt hinterlegt. Im Live-Logcat traten jedoch ML-Kit-Verlesungen wie `Sãckchen`, `Hauptmenú` und `Hauptmenů` auf; `TinyVocaNormalizer` (`DE_WORD = [A-Za-zÄÖÜäöüß]`) überspringt solche Zeichen, sodass Wörter zerfallen oder buchstabiert werden.
