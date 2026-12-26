@@ -2,7 +2,9 @@ package de.stegmann.kameravorleser;
 
 /** Zwei identische OCR-Befunde plus Ruhezeit; wachsende Wörter setzen die Uhr zurück. */
 final class DialogueStability {
-    static final long ANALYSIS_INTERVAL_MS = 120;
+    static final long ANALYSIS_INTERVAL_MS = 80;
+    static final long SENTENCE_END_QUIET_MS = 70;
+    static final long NO_PUNCTUATION_QUIET_MS = 240;
     private static final long ABSENCE_MS = 700;
     private static final long MAX_FRAME_GAP_MS = 2000;
     private String key = "";
@@ -22,7 +24,7 @@ final class DialogueStability {
         }
         seenAt = now;
         boolean sentenceEnd = text.trim().matches("(?s).*[.!?…][\\\"'»“”)]*$");
-        return hits >= 2 && now - changedAt >= (sentenceEnd ? 120 : 420);
+        return hits >= 2 && now - changedAt >= (sentenceEnd ? SENTENCE_END_QUIET_MS : NO_PUNCTUATION_QUIET_MS);
     }
 
     boolean absent(long now) {
