@@ -94,6 +94,11 @@ public class CloudSpeechTest {
                 "voice-a", "de-DE-Chirp3-HD-Kore", "", 1f);
         assertTrue(repaired.fishBody().contains("Ändern schön Säckchen Hauptmenü Ich bin hier"));
         assertTrue(repaired.googleBody().contains("Ändern schön Säckchen Hauptmenü Ich bin hier"));
+
+        CloudSpeechRequest dropped = new CloudSpeechRequest("Ich bin mude und ohne Kraften",
+                "voice-a", "de-DE-Chirp3-HD-Kore", "", 1f);
+        assertTrue(dropped.fishBody().contains("Ich bin müde und ohne Kräften"));
+        assertTrue(dropped.googleBody().contains("Ich bin müde und ohne Kräften"));
     }
 
     @Test public void googleByteLimitDoesNotSilentlyTruncateGerman() {
