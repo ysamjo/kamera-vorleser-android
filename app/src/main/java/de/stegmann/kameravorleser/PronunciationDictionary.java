@@ -19,7 +19,52 @@ final class PronunciationDictionary {
             "(?iu)" + WB_START + "hmhm+" + WB_END);
     private static final Pattern INTERJECTION_PFF = Pattern.compile(
             "(?iu)" + WB_START + "p+f{2,}" + WB_END);
+    private static final Map<String, String> DROPPED_UMLAUTS = createDroppedUmlauts();
+    private static final Pattern DROPPED_UMLAUT_PATTERN = createDroppedUmlautPattern();
     private static final Map<String, String> pronunciationDict = createDictionary();
+
+    private static Map<String, String> createDroppedUmlauts() {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("mude", "müde");
+        map.put("kraften", "kräften");
+        map.put("kraftig", "kräftig");
+        map.put("kraftige", "kräftige");
+        map.put("kraftiges", "kräftiges");
+        map.put("kraftigen", "kräftigen");
+        map.put("zuruck", "zurück");
+        map.put("konnen", "können");
+        map.put("mussen", "müssen");
+        map.put("durfen", "dürfen");
+        map.put("naturlich", "natürlich");
+        map.put("glucklich", "glücklich");
+        map.put("wunderschon", "wunderschön");
+        map.put("uber", "über");
+        map.put("uberall", "überall");
+        map.put("ubrigens", "übrigens");
+        map.put("spater", "später");
+        map.put("fruh", "früh");
+        map.put("fruher", "früher");
+        map.put("moglich", "möglich");
+        map.put("unmoglich", "unmöglich");
+        map.put("plotzlich", "plötzlich");
+        map.put("gefuhl", "gefühl");
+        map.put("erzahlen", "erzählen");
+        map.put("fuhlen", "fühlen");
+        map.put("kummern", "kümmern");
+        map.put("wunschen", "wünschen");
+        map.put("offnen", "öffnen");
+        map.put("gonnen", "gönnen");
+        return map;
+    }
+
+    private static Pattern createDroppedUmlautPattern() {
+        StringBuilder alt = new StringBuilder();
+        for (String key : DROPPED_UMLAUTS.keySet()) {
+            if (alt.length() > 0) alt.append('|');
+            alt.append(Pattern.quote(key));
+        }
+        return Pattern.compile("(?iu)" + WB_START + "(" + alt + ")" + WB_END);
+    }
     private static Map<String, String> createDictionary() {
         Map<String, String> dict = new LinkedHashMap<>();
 
@@ -102,7 +147,37 @@ final class PronunciationDictionary {
     }
 
     static String repairOcr(String text) {
-        return repairOcrLeadingL(repairOcrUmlauts(Normalizer.normalize(text, Normalizer.Form.NFC)));
+        return repairDroppedUmlauts(
+                repairOcrLeadingL(repairOcrUmlauts(Normalizer.normalize(text, Normalizer.Form.NFC))));
+    }
+
+    /**
+     * Ergänzt häufige eindeutige deutsche Umlaute, wenn ML Kit beide Umlautpunkte verloren hat.
+     * Großbuchstaben-Akronyme (z. B. MUDE, UBER) bleiben unverändert.
+     */
+    static String repairDroppedUmlauts(String text) {
+        Matcher matcher = DROPPED_UMLAUT_PATTERN.matcher(text);
+        if (!matcher.find()) return text;
+        StringBuffer out = new StringBuffer(text.length());
+        do {
+            String word = matcher.group(1);
+            String lower = word.toLowerCase(java.util.Locale.GERMAN);
+            String target = DROPPED_UMLAUTS.get(lower);
+            String replacement;
+            if (target == null) {
+                replacement = word;
+            } else if (word.equals(lower)) {
+                replacement = target;
+            } else if (Character.isUpperCase(word.charAt(0))
+                    && word.substring(1).equals(lower.substring(1))) {
+                replacement = Character.toUpperCase(target.charAt(0)) + target.substring(1);
+            } else {
+                replacement = word;
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        } while (matcher.find());
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     /**

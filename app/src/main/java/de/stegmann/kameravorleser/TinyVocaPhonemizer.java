@@ -164,6 +164,39 @@ public final class TinyVocaPhonemizer implements Closeable {
         return known(part);
     }
 
+    /**
+     * Stellt genau einen durch ML Kit verlorenen deutschen Umlaut (a→ä, o→ö, u→ü) wieder her,
+     * sofern das Wort nicht bekannt ist und exakt ein Lexikoneintrag eindeutig passt.
+     * Läuft vor Morphologie-Zerlegung, damit z. B. "Kraften" nicht als "kraft"+"en" zerfällt.
+     */
+    private List<TinyVocaSymbols.Phone> recoverDroppedUmlaut(String lower) {
+        if (lower.length() < 3 || lower.indexOf('\'') >= 0) {
+            return null;
+        }
+        List<TinyVocaSymbols.Phone> unique = null;
+        char[] chars = lower.toCharArray();
+        for (int i = 0; i < chars.length; i++) {
+            char orig = chars[i];
+            char umlaut;
+            if (orig == 'a') umlaut = 'ä';
+            else if (orig == 'o') umlaut = 'ö';
+            else if (orig == 'u') umlaut = 'ü';
+            else continue;
+            chars[i] = umlaut;
+            String candidate = new String(chars);
+            FunctionEntry fn = functions.get(candidate);
+            List<TinyVocaSymbols.Phone> hit = fn != null ? new ArrayList<>(fn.form) : known(candidate);
+            chars[i] = orig;
+            if (hit != null) {
+                if (unique != null) {
+                    return null;
+                }
+                unique = hit;
+            }
+        }
+        return unique;
+    }
+
     private List<TinyVocaSymbols.Phone> spell(String lettersText) {
         List<TinyVocaSymbols.Phone> out = new ArrayList<>();
         String lower = lettersText.toLowerCase(Locale.ROOT);
@@ -188,6 +221,9 @@ public final class TinyVocaPhonemizer implements Closeable {
             return new ArrayList<>(cache.get(lower));
         }
         List<TinyVocaSymbols.Phone> phones = known(lower);
+        if (phones == null) {
+            phones = recoverDroppedUmlaut(lower);
+        }
         if (phones == null) {
             phones = TinyVocaMorphology.derive(lower, this::known, this::compoundPart);
         }

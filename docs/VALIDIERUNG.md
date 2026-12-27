@@ -1,5 +1,14 @@
 # Umsetzung und Validierung
 
+## 27.12.2026 · Fehlende OCR-Umlautpunkte wiederherstellen (mude→müde, Kraften→Kräften)
+
+- **Befund:** Bei kleiner Spielschrift lässt ML Kit gelegentlich beide Umlautpunkte komplett weg (z. B. `mude` statt `müde`, `Kraften` statt `Kräften`). In `TinyVocaPhonemizer` wurde `Kraften` bisher über `TinyVocaMorphology` als `kraft` + `en` (`k ʁ ˈa f t ə n`) zusammengesetzt, `mude` fiel auf `m uː d ə`. Ein Audit über alle `4.528` eindeutigen Wörter im Pokopia-Korpus, die `25` Golden-G2P-Sätze und Pokémon-/Zelda-Namen zeigte `0` Kollisionen bei eindeutiger 1-Umlaut-Wiederherstellung.
+- **Umsetzung:**
+  - `TinyVocaPhonemizer.recoverDroppedUmlaut(lower)`: läuft nach `known(lower)` und **vor** `TinyVocaMorphology.derive(...)`. Ersetzt bei unbekannten Wörtern (≥ 3 Zeichen, ohne Apostroph) genau ein `a→ä`, `o→ö` oder `u→ü` und übernimmt die Phoneme nur bei exakt **einem** eindeutigen Treffer in `known(...)` (Ergebnis landet im bestehenden 4096er LRU-Cache; `isWord(...)` bleibt unverändert).
+  - `PronunciationDictionary.repairDroppedUmlauts(text)`: in `repairOcr(text)` ergänzt, damit auch lokales Android-TTS und `CloudSpeechRequest` `29` häufige eindeutige Umlautverluste (`mude`→`müde`, `kraften`→`kräften`, `kraftig*`, `zuruck`, `konnen`, `mussen`, `durfen`, `naturlich`, `glucklich`, `wunderschon`, `uber*`, `spater`, `fruh*`, `moglich`, `unmoglich`, `plotzlich`, `gefuhl`, `erzahlen`, `fuhlen`, `kummern`, `wunschen`, `offnen`, `gonnen`) case-preserving korrigieren; ALL-CAPS (`MUDE`, `UBER`) bleiben unberührt.
+- **Tests:** `TinyVocaPhonemizerTest.recoversUniqueDroppedOcrUmlautsWithoutAffectingValidWordsOrPokemon`, `PronunciationDictionaryTest.repairsCommonDroppedUmlautWordsPreservingCase` und `CloudSpeechTest` ergänzt; Gradle-Prüfung (`assembleDebug`, `lintDebug`, `testDebugUnitTest`).
+- **Offene Prüfgrenzen:** Live-Kamera-/Hörabnahme und datenerhaltender Rollout auf das Pixel 10 Pro (zuletzt offline in `adb devices -l`) stehen aus.
+
 ## 27.12.2026 · Zweite Zeile absichern & OCR-/Interjektions-Reparaturen
 
 - **Befunde:**

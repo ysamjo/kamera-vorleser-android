@@ -53,4 +53,15 @@ public class PronunciationDictionaryTest {
         assertEquals("Kräften gekräftet",
                 PronunciationDictionary.apply("craften gecraftet"));
     }
+
+    @Test public void repairsCommonDroppedUmlautWordsPreservingCase() {
+        assertEquals("müde Müde kräften Kräften",
+                PronunciationDictionary.apply("mude Mude kraften Kraften"));
+        assertEquals("Über Öffnen müde, Kräften!",
+                PronunciationDictionary.apply("Uber Offnen mude, Kraften!"));
+        assertEquals("zurück natürlich glücklich können über",
+                PronunciationDictionary.apply("zuruck naturlich glucklich konnen uber"));
+        assertEquals("MUDE UBER MuDe schon wurde konnte",
+                PronunciationDictionary.apply("MUDE UBER MuDe schon wurde konnte"));
+    }
 }

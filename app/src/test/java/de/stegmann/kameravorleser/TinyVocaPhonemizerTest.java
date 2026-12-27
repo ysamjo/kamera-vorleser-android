@@ -202,6 +202,42 @@ public class TinyVocaPhonemizerTest {
                 phonemizer.phonemize(PronunciationDictionary.apply("craften")).symbols);
     }
 
+    @Test
+    public void recoversUniqueDroppedOcrUmlautsWithoutAffectingValidWordsOrPokemon() {
+        String[][] pairs = {
+                {"mude", "müde"},
+                {"Kraften", "Kräften"},
+                {"zuruck", "zurück"},
+                {"naturlich", "natürlich"},
+                {"glucklich", "glücklich"},
+                {"gonnen", "gönnen"},
+                {"Sackchen", "Säckchen"},
+                {"Fruhling", "Frühling"},
+                {"fur", "für"}
+        };
+        for (String[] pair : pairs) {
+            TinyVocaSymbols.Phonemized recovered = phonemizer.phonemize(pair[0]);
+            TinyVocaSymbols.Phonemized clean = phonemizer.phonemize(pair[1]);
+            assertArrayEquals("Expected " + pair[0] + " == " + pair[1], clean.symbols, recovered.symbols);
+            assertArrayEquals("Expected stress " + pair[0] + " == " + pair[1], clean.stress, recovered.stress);
+        }
+
+        // Gültige Wörter ohne Umlaut bleiben unverändert.
+        assertFalse(Arrays.equals(phonemizer.phonemize("schon").symbols, phonemizer.phonemize("schön").symbols));
+        assertFalse(Arrays.equals(phonemizer.phonemize("wurde").symbols, phonemizer.phonemize("würde").symbols));
+        assertFalse(Arrays.equals(phonemizer.phonemize("Kraft").symbols, phonemizer.phonemize("Kräft").symbols));
+
+        // Pokémon-/Zelda-Namen bleiben unverändert.
+        assertArrayEquals(new String[]{"<bos>", "ʃ", "l", "a", "p", "ç", "u", "<eos>"},
+                phonemizer.phonemize("Schlappchu").symbols);
+        assertArrayEquals(new String[]{"<bos>", "ts", "v", "ɪ", "ʁ", "l", "ɪ", "ç", "t", "<eos>"},
+                phonemizer.phonemize("Zwirrlicht").symbols);
+        assertArrayEquals(new String[]{"<bos>", "p", "o", "k", "oː", "p", "i", "a", "<eos>"},
+                phonemizer.phonemize("Pokopia").symbols);
+        assertArrayEquals(new String[]{"<bos>", "ts", "ɛ", "l", "d", "a", "<eos>"},
+                phonemizer.phonemize("Zelda").symbols);
+    }
+
     private static List<GoldenCase> loadGolden() throws Exception {
         try (InputStream input = TinyVocaPhonemizerTest.class.getResourceAsStream("/tinyvoca/golden_g2p.json")) {
             assertTrue("golden_g2p.json missing", input != null);
