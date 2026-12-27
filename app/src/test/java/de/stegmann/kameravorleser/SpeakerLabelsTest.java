@@ -13,7 +13,7 @@ public class SpeakerLabelsTest {
         assertEquals("Bisasam", speakers.observe(text, "Bisasam"));
         assertFalse(stability.accept(text, 1000));
         assertEquals("Bisasam", speakers.observe(text, "Bisasarn"));
-        assertTrue(stability.accept(text, 1120));
+        assertTrue(stability.accept(text, 1000 + DialogueStability.SENTENCE_END_QUIET_MS));
         assertTrue(speakers.waitForName());
         assertEquals("Bisasam", speakers.observe(text, null));
         assertEquals("Bisasam", speakers.observe(text, "Bisasarn"));

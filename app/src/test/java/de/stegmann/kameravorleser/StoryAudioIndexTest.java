@@ -206,4 +206,51 @@ public class StoryAudioIndexTest {
         assertTrue(history.wasSpokenAnywhere(TextRules.normalize(fullText)));
         assertTrue(history.wasSpoken("Pikachu", TextRules.normalize(fullText)));
     }
+
+    @Test
+    public void earlyPrefixRejectsSingleLineAndTruncatedEntries() throws IOException {
+        File pack = temp.newFolder("pack-early-complete");
+        writeFile(new File(pack, "audio/single.ogg"), "1");
+        writeFile(new File(pack, "audio/trunc.ogg"), "2");
+        writeFile(new File(pack, "audio/multi.ogg"), "3");
+        writeFile(new File(pack, "audio/short_tail.ogg"), "4");
+        writeFile(new File(pack, "audio/col_single.ogg"), "5");
+        writeFile(new File(pack, "audio/col_multi.ogg"), "6");
+
+        String jsonl = ""
+                + "{\"id\":\"single\",\"speaker\":\"Erzähler\",\"text\":\"Das ist eine einzelne Zeile ganz ohne Fortsetzung!\",\"first_line\":\"Das ist eine einzelne Zeile ganz ohne Fortsetzung!\",\"audio\":\"audio/single.ogg\"}\n"
+                + "{\"id\":\"trunc\",\"speaker\":\"Professor Tangoloss\",\"text\":\"Wie es scheint verfügst du über eine wundersame Kraft\",\"first_line\":\"Wie es scheint verfügst du über eine\",\"audio\":\"audio/trunc.ogg\"}\n"
+                + "{\"id\":\"short_tail\",\"speaker\":\"Erzähler\",\"text\":\"Hallo Welt wie geht es dir heute ab!\",\"first_line\":\"Hallo Welt wie geht es dir heute\",\"audio\":\"audio/short_tail.ogg\"}\n"
+                + "{\"id\":\"multi\",\"speaker\":\"Professor Tangoloss\",\"text\":\"Da scheint jemand noch tief und fest zu schlafen! Komm mit!\",\"first_line\":\"Da scheint jemand noch tief und fest\",\"audio\":\"audio/multi.ogg\"}\n"
+                + "{\"id\":\"col_single\",\"speaker\":\"Schiggy\",\"text\":\"Hier kommt jetzt ein gemeinsamer Anfang vor!\",\"first_line\":\"Hier kommt jetzt ein gemeinsamer Anfang vor!\",\"audio\":\"audio/col_single.ogg\"}\n"
+                + "{\"id\":\"col_multi\",\"speaker\":\"Schiggy\",\"text\":\"Hier kommt jetzt ein gemeinsamer Anfang vor! Und es geht weiter!\",\"first_line\":\"Hier kommt jetzt ein gemeinsamer Anfang vor!\",\"audio\":\"audio/col_multi.ogg\"}\n";
+        writeFile(new File(pack, "index.jsonl"), jsonl);
+
+        StoryAudioIndex index = StoryAudioIndex.load(pack);
+
+        // Einzeilig, abgeschnitten & zu kurzer Anhang trotz Satzzeichen: kein Frühstart.
+        assertNull(index.matchEarlyPrefix("Erzähler",
+                "Das ist eine einzelne Zeile ganz ohne Fortsetzung!", false));
+        assertNull(index.matchEarlyPrefix("Professor Tangoloss",
+                "Wie es scheint verfügst du über eine", false));
+        assertNull(index.matchEarlyPrefix("Erzähler",
+                "Hallo Welt wie geht es dir heute", false));
+
+        // Kollision zwischen einzeiligem und mehrzeiligem Eintrag bleibt gesperrt.
+        assertNull(index.matchEarlyPrefix("Schiggy",
+                "Hier kommt jetzt ein gemeinsamer Anfang vor!", false));
+
+        // Volltext-Treffer bleibt für einzeilige Einträge erhalten.
+        StoryAudioIndex.Match fullSingle = index.matchFull("Erzähler",
+                "Das ist eine einzelne Zeile ganz ohne Fortsetzung!", false);
+        assertNotNull(fullSingle);
+        assertEquals("single", fullSingle.entry.id);
+
+        // Vollständiger mehrzeiliger Eintrag startet weiterhin früh.
+        StoryAudioIndex.Match early = index.matchEarlyPrefix("Professor Tangoloss",
+                "Da scheint jemand noch tief und fest", false);
+        assertNotNull(early);
+        assertTrue(early.earlyPrefix);
+        assertEquals("multi", early.entry.id);
+    }
 }

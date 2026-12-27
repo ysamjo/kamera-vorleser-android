@@ -1,7 +1,6 @@
 package de.stegmann.kameravorleser;
 
 import java.nio.charset.StandardCharsets;
-import java.text.Normalizer;
 
 /** Unveränderlicher Snapshot einer Ausgabe, ohne Android oder Zugangsdaten. */
 final class CloudSpeechRequest {
@@ -10,8 +9,7 @@ final class CloudSpeechRequest {
     final float speed;
 
     CloudSpeechRequest(String text, String fishVoice, String googleVoice, String direction, float speed) {
-        this.text = PronunciationDictionary.repairOcrUmlauts(
-                Normalizer.normalize(text, Normalizer.Form.NFC));
+        this.text = PronunciationDictionary.repairOcr(text);
         if (this.text.trim().isEmpty() || this.text.getBytes(StandardCharsets.UTF_8).length > 5000) {
             throw new IllegalArgumentException("Dialog leer oder über 5000 UTF-8-Bytes");
         }

@@ -1,5 +1,20 @@
 # Umsetzung und Validierung
 
+## 27.12.2026 · Zweite Zeile absichern & OCR-/Interjektions-Reparaturen
+
+- **Befunde:**
+  - **Fehlende 2. Zeile nach Update PR #31:** (1) Von `2.520` Einträgen in `files/story-pack/index.jsonl` sind `962` einzeilig (`text == first_line`) und `581` ohne abschließendes Satzzeichen abgeschnitten; seit der Offline-Freischaltung von Early-Prefix konnten solche unvollständigen Einträge schon nach 80 ms nur Zeile 1 starten und Zeile 2 per `awaitsOverlappingSpeech` blockieren (`1.287` saubere mehrzeilige Einträge mit Satzendezeichen bleiben zulässig). (2) `SENTENCE_END_QUIET_MS = 70 ms` und `NO_PUNCTUATION_QUIET_MS = 240 ms` waren für Pokopias Pause vor Zeile 2 zu knapp.
+  - **`Ich` → `l c h`:** Serifenloses `I` wird von ML Kit als kleines `l` verlesen (`lch`, `lst`, `lhr…`); `TinyVocaNormalizer` buchstabiert unbekannte vokallose Kurzwörter (`ɛ l ts eː h aː`).
+  - **`hmmm` → `h m m`:** `hm` ist im Lexikon (`h ˈə m`), `hmm`/`hmmm`/`hrm`/`hmhm`/`mhm`/`pfff` jedoch nicht → wurden buchstabiert.
+  - **`kräften`:** Im TinyVoca-Lexikon ist `kräften` korrekt als `k ʁ ˈɛ f t ə n` hinterlegt; fehlende OCR-Diakritika (z. B. `Krǎften`), Ligaturen (`ﬀ/ﬁ/ﬂ/ﬅ`) sowie das Lehnwort `craften` (`k ʁ aː f t ə n`) können jedoch falsch klingen.
+- **Umsetzung:**
+  - `DialogueStability`: `ANALYSIS_INTERVAL_MS = 80 ms` beibehalten; `SENTENCE_END_QUIET_MS` `70 → 150 ms`, `NO_PUNCTUATION_QUIET_MS` `240 → 310 ms`.
+  - `StoryAudioIndex.matchEarlyPrefix`: verlangt `isCompleteMultiLineEntry(...)` (echter Folgetext ≥ 5 Zeichen und ≥ 1 zusätzliches Wort sowie Satzendezeichen `.!?…`); `matchFull` bleibt unverändert.
+  - `PronunciationDictionary`: `repairOcrUmlauts` um weitere a/o/u-Diakritika (`ǎ/ą/ȧ/ạ`, `ǒ/ǫ/ȯ/ọ`, `ǔ/ų/ụ` inkl. Großbuchstaben) und Ligaturen (`ﬀ/ﬁ/ﬂ/ﬃ/ﬄ/ﬅ/ﬆ`) erweitert; neues case-sensitives `repairOcrLeadingL` (`lch`→`Ich`, `lst`→`Ist`, `lhr*`→`Ihr*`, `lhm`/`lhn*`/`lmmer`/`lns`/`ldee*`/`lrgend*`), `repairOcr`, Interjektions-Normalisierung (`hmm`/`hmmm`/`hrm`/`mhm`→`hm`, `hmhm`→`hm hm`, `pfff`→`puh`) sowie `craften`→`Kräften`, `gecraftet`→`gekräftet`.
+  - `CloudSpeechRequest`: nutzt jetzt `PronunciationDictionary.repairOcr(text)`.
+- **Tests:** `DialogueStabilityTest`, `SpeakerLabelsTest`, `StoryAudioIndexTest`, `PronunciationDictionaryTest`, `TinyVocaPhonemizerTest` und `CloudSpeechTest` angepasst/ergänzt; Gradle-Prüfung (`assembleDebug`, `lintDebug`, `testDebugUnitTest`).
+- **Offene Prüfgrenzen:** Zum Prüfzeitpunkt war das Pixel 10 Pro nicht per ADB erreichbar (`adb devices -l` zeigte nur den Google TV Streamer). Live-Kamera-/Hörabnahme (zweite Zeile, `Ich`, `hmmm` und Klangprüfung von `Kräften` vs. `craften`) sowie der datenerhaltende `adb install -r`-Rollout stehen aus.
+
 ## 26.12.2026 · Früherer Vorlesestart & Pre-Erkennung im Offline-/TinyVoca-Modus
 
 - **Befund:** Auf dem Pixel 10 Pro ist TinyVoca aktiv (`cloudSpeechEnabled = false`), obwohl das komplette Hauptstory-Pack (`Domtendo #1–#28`, `2.520` Einträge) unter `files/story-pack/` liegt und geladen wird. Da alle Story-Pack-Lookups in `MainActivity` an `cloudSpeechEnabled` gekoppelt waren, blieb die Pre-Erkennung (Early-Prefix) im TinyVoca-Modus ungenutzt. Zudem nutzte `applyAnalysis` für `DialogueStability` `analysis.now` (nach ML Kit) statt `frameStartedAt`; bei schwankender ML-Kit-Laufzeit konnte ein zweiter Frame knapp unter `120 ms` fallen und unnötig auf einen dritten Frame warten.

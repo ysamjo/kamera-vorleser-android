@@ -199,14 +199,18 @@ final class StoryAudioIndex {
             String speakerNorm = TextRules.normalize(speaker == null ? "" : speaker);
             List<Entry> exact = bySpeakerAndFirstLine.get(speakerNorm + SEPARATOR + prefixNorm);
             if (exact != null) {
-                return exact.size() == 1 ? matchFor(exact.get(0), true) : null;
+                if (exact.size() != 1) return null;
+                Entry candidate = exact.get(0);
+                return isCompleteMultiLineEntry(candidate) ? matchFor(candidate, true) : null;
             }
             return uniqueFuzzyPrefix(entriesBySpeaker.get(speakerNorm), prefixNorm);
         }
 
         List<Entry> exact = byFirstLine.get(prefixNorm);
         if (exact != null) {
-            return exact.size() == 1 ? matchFor(exact.get(0), true) : null;
+            if (exact.size() != 1) return null;
+            Entry candidate = exact.get(0);
+            return isCompleteMultiLineEntry(candidate) ? matchFor(candidate, true) : null;
         }
         return uniqueFuzzyPrefix(allEntries, prefixNorm);
     }
@@ -220,7 +224,21 @@ final class StoryAudioIndex {
             if (unique != null) return null;
             unique = candidate;
         }
-        return unique == null ? null : matchFor(unique, true);
+        return unique != null && isCompleteMultiLineEntry(unique) ? matchFor(unique, true) : null;
+    }
+
+    private static boolean isCompleteMultiLineEntry(Entry entry) {
+        if (entry == null || entry.firstLineNorm.isEmpty() || entry.textNorm.isEmpty()) {
+            return false;
+        }
+        if (entry.textNorm.equals(entry.firstLineNorm)
+                || entry.textNorm.length() < entry.firstLineNorm.length() + 5) {
+            return false;
+        }
+        if (entry.textNorm.split(" ").length <= entry.firstLineNorm.split(" ").length) {
+            return false;
+        }
+        return entry.text.trim().matches("(?s).*[.!?…][\\\"'»“”)]*$");
     }
 
     private Match matchFor(Entry entry, boolean earlyPrefix) {
