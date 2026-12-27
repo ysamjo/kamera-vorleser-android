@@ -31,4 +31,26 @@ public class PronunciationDictionaryTest {
         assertEquals("Ø 5 cm", PronunciationDictionary.apply("Ø 5 cm"));
         assertEquals("Pokémonwelt", PronunciationDictionary.apply("Pokémonwelt"));
     }
+
+    @Test public void repairsOcrLeadingLConfusionsWithoutBreakingUppercaseOrUnits() {
+        assertEquals("Ich Ist Ihr Ihre Ihrem Ihren Ihrer Ihres",
+                PronunciationDictionary.apply("lch lst lhr lhre lhrem lhren lhrer lhres"));
+        assertEquals("Ihm Ihn Ihnen Immer Ins Idee Ideen Irgendwie",
+                PronunciationDictionary.apply("lhm lhn lhnen lmmer lns ldee ldeen lrgendwie"));
+        assertEquals("LCH LST 5 lm ln lachen",
+                PronunciationDictionary.apply("LCH LST 5 lm ln lachen"));
+    }
+
+    @Test public void normalizesInterjectionsAndExtendedOcrDiacriticsAndLigatures() {
+        assertEquals("hm hm... hm! hm hm",
+                PronunciationDictionary.apply("hmm Hmmm... hmmmm! hmhm"));
+        assertEquals("hm... hm puh! hm",
+                PronunciationDictionary.apply("Hrm... mhm Pfff! hm"));
+        assertEquals("Kräften Kräften schön",
+                PronunciationDictionary.apply("Krǎften Krąften schǒn"));
+        assertEquals("finden fliegen treffen stark",
+                PronunciationDictionary.apply("ﬁnden ﬂiegen treﬀen ﬅark"));
+        assertEquals("Kräften gekräftet",
+                PronunciationDictionary.apply("craften gecraftet"));
+    }
 }

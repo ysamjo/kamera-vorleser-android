@@ -177,6 +177,31 @@ public class TinyVocaPhonemizerTest {
         assertArrayEquals(clean.stress, repaired.stress);
     }
 
+    @Test
+    public void phonemizesRepairedLeadingLInterjectionsAndKraeften() {
+        TinyVocaSymbols.Phonemized ichClean = phonemizer.phonemize("Ich bin hier");
+        TinyVocaSymbols.Phonemized ichRepaired = phonemizer.phonemize(
+                PronunciationDictionary.apply("lch bin hier"));
+        assertArrayEquals(ichClean.symbols, ichRepaired.symbols);
+        assertArrayEquals(ichClean.ids, ichRepaired.ids);
+
+        TinyVocaSymbols.Phonemized hmClean = phonemizer.phonemize("hm...");
+        TinyVocaSymbols.Phonemized hmmmRepaired = phonemizer.phonemize(
+                PronunciationDictionary.apply("Hmmm..."));
+        TinyVocaSymbols.Phonemized hrmRepaired = phonemizer.phonemize(
+                PronunciationDictionary.apply("Hrm..."));
+        assertArrayEquals(hmClean.symbols, hmmmRepaired.symbols);
+        assertArrayEquals(hmClean.symbols, hrmRepaired.symbols);
+
+        TinyVocaSymbols.Phonemized kraeftenClean = phonemizer.phonemize("Kräften");
+        assertArrayEquals(new String[]{"<bos>", "k", "ʁ", "ɛ", "f", "t", "ə", "n", "<eos>"},
+                kraeftenClean.symbols);
+        assertArrayEquals(kraeftenClean.symbols,
+                phonemizer.phonemize(PronunciationDictionary.apply("Krǎften")).symbols);
+        assertArrayEquals(kraeftenClean.symbols,
+                phonemizer.phonemize(PronunciationDictionary.apply("craften")).symbols);
+    }
+
     private static List<GoldenCase> loadGolden() throws Exception {
         try (InputStream input = TinyVocaPhonemizerTest.class.getResourceAsStream("/tinyvoca/golden_g2p.json")) {
             assertTrue("golden_g2p.json missing", input != null);

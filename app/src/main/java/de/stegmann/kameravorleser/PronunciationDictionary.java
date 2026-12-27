@@ -8,6 +8,17 @@ import java.util.regex.Matcher;
 
 /** Lokales Wörterbuch; verändert ausschließlich den gesprochenen Text. */
 final class PronunciationDictionary {
+    private static final String WB_START = "(?<![\\p{L}\\p{N}_])";
+    private static final String WB_END = "(?![\\p{L}\\p{N}_])";
+    private static final Pattern OCR_LEADING_L = Pattern.compile(
+            WB_START + "(lch|lst|lhr(?:e[mnrs]?)?|lhm|lhn(?:en)?|lmmer|lns|ldeen?|"
+                    + "lrgend(?:wie|was|wo|wann|etwas|jemand|wer|welche[rsmn]?))" + WB_END);
+    private static final Pattern INTERJECTION_HM = Pattern.compile(
+            "(?iu)" + WB_START + "(?:h+m{2,}|h{2,}m+|mhm+|h+r+m+)" + WB_END);
+    private static final Pattern INTERJECTION_HMHM = Pattern.compile(
+            "(?iu)" + WB_START + "hmhm+" + WB_END);
+    private static final Pattern INTERJECTION_PFF = Pattern.compile(
+            "(?iu)" + WB_START + "p+f{2,}" + WB_END);
     private static final Map<String, String> pronunciationDict = createDictionary();
     private static Map<String, String> createDictionary() {
         Map<String, String> dict = new LinkedHashMap<>();
@@ -71,29 +82,74 @@ final class PronunciationDictionary {
         dict.put("rotom", "Rohtom");
         dict.put("porygon", "Poriegon");
 
+        // Bekannte Lehnwort-/Aussprache-Korrekturen
+        dict.put("craften", "Kräften");
+        dict.put("gecraftet", "gekräftet");
+
         return dict;
     }
 
     static String apply(String text) {
         // OCR kann Umlaute als Basisbuchstabe + kombinierendes Zeichen liefern.
         // NFC erhält ä, ö, ü und ß für die deutsche TTS-Engine.
-        String result = repairOcrUmlauts(Normalizer.normalize(text, Normalizer.Form.NFC));
+        String result = normalizeInterjections(repairOcr(text));
         for (Map.Entry<String, String> entry : pronunciationDict.entrySet()) {
             // Case-insensitive Ersetzung mit Wortgrenzen
-            result = result.replaceAll("(?iu)(?<![\\p{L}\\p{N}_])" + Pattern.quote(entry.getKey())
-                    + "(?![\\p{L}\\p{N}_])", Matcher.quoteReplacement(entry.getValue()));
+            result = result.replaceAll("(?iu)" + WB_START + Pattern.quote(entry.getKey())
+                    + WB_END, Matcher.quoteReplacement(entry.getValue()));
         }
         return result;
     }
 
+    static String repairOcr(String text) {
+        return repairOcrLeadingL(repairOcrUmlauts(Normalizer.normalize(text, Normalizer.Form.NFC)));
+    }
+
     /**
-     * Ersetzt typische ML-Kit-OCR-Diakritika-Verwechslungen bei deutschen Umlauten.
+     * Ersetzt typische ML-Kit-Verlesungen eines serifenlosen großen I als kleines l am Wortanfang.
+     * Großbuchstaben-Kürzel (z. B. LCH/LST) und Einheiten (lm/ln) bleiben unverändert.
+     */
+    static String repairOcrLeadingL(String text) {
+        Matcher matcher = OCR_LEADING_L.matcher(text);
+        if (!matcher.find()) return text;
+        StringBuffer out = new StringBuffer(text.length());
+        do {
+            String word = matcher.group(1);
+            matcher.appendReplacement(out, Matcher.quoteReplacement("I" + word.substring(1)));
+        } while (matcher.find());
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private static String normalizeInterjections(String text) {
+        String out = replacePattern(INTERJECTION_HMHM, text, "hm hm");
+        out = replacePattern(INTERJECTION_HM, out, "hm");
+        return replacePattern(INTERJECTION_PFF, out, "puh");
+    }
+
+    private static String replacePattern(Pattern pattern, String input, String replacement) {
+        Matcher matcher = pattern.matcher(input);
+        if (!matcher.find()) return input;
+        return matcher.replaceAll(Matcher.quoteReplacement(replacement));
+    }
+
+    /**
+     * Ersetzt typische ML-Kit-OCR-Diakritika-Verwechslungen bei deutschen Umlauten sowie Ligaturen.
      * Französische Akzente auf e/E bleiben unverändert (Pokémon, Pokéball, Pokédex).
      */
     static String repairOcrUmlauts(String text) {
         StringBuilder out = null;
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
+            String ligature = mapLigature(ch);
+            if (ligature != null) {
+                if (out == null) {
+                    out = new StringBuilder(text.length() + 4);
+                    out.append(text, 0, i);
+                }
+                out.append(ligature);
+                continue;
+            }
             char replacement = mapOcrUmlaut(ch);
             if (replacement != ch) {
                 if (out == null) {
@@ -108,19 +164,38 @@ final class PronunciationDictionary {
         return out == null ? text : out.toString();
     }
 
+    private static String mapLigature(char ch) {
+        switch (ch) {
+            case 'ﬀ': return "ff";
+            case 'ﬁ': return "fi";
+            case 'ﬂ': return "fl";
+            case 'ﬃ': return "ffi";
+            case 'ﬄ': return "ffl";
+            case 'ﬅ':
+            case 'ﬆ': return "st";
+            default: return null;
+        }
+    }
+
     private static char mapOcrUmlaut(char ch) {
         switch (ch) {
             case 'Ã': case 'Â': case 'Å': case 'À': case 'Á': case 'Ā': case 'Ă':
+            case 'Ǎ': case 'Ą': case 'Ȧ': case 'Ạ':
                 return 'Ä';
             case 'ã': case 'â': case 'å': case 'à': case 'á': case 'ā': case 'ă':
+            case 'ǎ': case 'ą': case 'ȧ': case 'ạ':
                 return 'ä';
             case 'Õ': case 'Ô': case 'Ò': case 'Ó': case 'Ō': case 'Ŏ':
+            case 'Ǒ': case 'Ǫ': case 'Ȯ': case 'Ọ':
                 return 'Ö';
             case 'õ': case 'ô': case 'ò': case 'ó': case 'ō': case 'ŏ':
+            case 'ǒ': case 'ǫ': case 'ȯ': case 'ọ':
                 return 'ö';
             case 'Ũ': case 'Û': case 'Ù': case 'Ú': case 'Ů': case 'Ū': case 'Ŭ':
+            case 'Ǔ': case 'Ų': case 'Ụ':
                 return 'Ü';
             case 'ũ': case 'û': case 'ù': case 'ú': case 'ů': case 'ū': case 'ŭ':
+            case 'ǔ': case 'ų': case 'ụ':
                 return 'ü';
             default:
                 return ch;
