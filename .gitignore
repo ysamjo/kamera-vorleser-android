@@ -13,6 +13,7 @@ captures/
 *.jks
 
 Archiv/story-pack/
+app/src/main/assets/neutts/*.gguf
 __pycache__/
 *.pyc
 

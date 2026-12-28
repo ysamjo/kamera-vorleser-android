@@ -5,14 +5,31 @@ plugins {
 android {
     namespace = "de.stegmann.kameravorleser"
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
+
+    buildFeatures {
+        prefab = true
+    }
 
     defaultConfig {
         applicationId = "de.stegmann.kameravorleser"
         minSdk = 23
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.9"
+        versionCode = 18
+        versionName = "1.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                abiFilters("arm64-v8a")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     buildTypes {
@@ -55,5 +72,8 @@ dependencies {
     // 1.21.1 ist 16-KB-Page-aligned für arm64-v8a (z. B. Pixel 10 Pro); minSdk 23 bleibt via tools:overrideLibrary erhalten.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.1")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.21.1")
+
+    // NeuTTS Mini 1 Offline-Streaming-TTS (GGML, 16-KB-aligned arm64-v8a, ohne Telemetrie).
+    implementation(files("libs/neutts.aar"))
 }
 
