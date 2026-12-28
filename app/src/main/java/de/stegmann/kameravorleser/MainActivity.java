@@ -87,6 +87,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String TINYVOCA_ENGINE = "de.stegmann.kameravorleser.tinyvoca";
     private static final String TINYVOCA_SETUP = "tinyVocaConfiguredV1";
     private static final String KEY_TINYVOCA_VOICE = "tinyVocaVoiceV1";
+    private static final String NEUTTS_ENGINE = "de.stegmann.kameravorleser.neutts";
+    private static final String KEY_NEUTTS_VOICE = "neuTtsVoiceV1";
 
     // OCR & Text-Erkennungs-Schwellwerte
     private static final int MIN_SPEAKER_NAME_LENGTH = 2;
@@ -121,6 +123,7 @@ public class MainActivity extends AppCompatActivity {
     private TextToSpeech textToSpeech;
     private CloudSpeechPlayer cloudPlayer;
     private TinyVocaSpeechPlayer tinyVocaPlayer;
+    private NeuTtsSpeechPlayer neuTtsPlayer;
     private CloudCredentials cloudCredentials;
     private boolean cloudSpeechEnabled;
     private String fishKey = "", googleKey = "";
@@ -129,7 +132,9 @@ public class MainActivity extends AppCompatActivity {
     private final VoiceAssignments cloudFishAssignments = new VoiceAssignments();
     private final VoiceAssignments cloudGoogleAssignments = new VoiceAssignments();
     private final VoiceAssignments tinyVocaAssignments = new VoiceAssignments();
+    private final VoiceAssignments neuTtsAssignments = new VoiceAssignments();
     private String selectedTinyVocaVoice = TinyVocaVoiceCatalog.DEFAULT_VOICE;
+    private String selectedNeuTtsVoice = NeuTtsVoiceCatalog.DEFAULT_VOICE;
     private volatile boolean ttsReady = false;
     private volatile boolean paused = false;
     private volatile boolean foreground = false;
@@ -275,6 +280,14 @@ public class MainActivity extends AppCompatActivity {
                 finishSpeech(id, failed, partiallyPlayed);
             }
         });
+        neuTtsPlayer = new NeuTtsSpeechPlayer(this, new NeuTtsSpeechPlayer.Listener() {
+            @Override public void status(String id, String message) {
+                if (foreground && !destroyed && speechQueue.contains(id)) showStatus(message, true);
+            }
+            @Override public void finished(String id, boolean failed, boolean partiallyPlayed) {
+                finishSpeech(id, failed, partiallyPlayed);
+            }
+        });
         new Thread(() -> {
             StoryAudioIndex loaded = StoryAudioIndex.load(new java.io.File(getFilesDir(), "story-pack"));
             if (!destroyed) {
@@ -305,9 +318,14 @@ public class MainActivity extends AppCompatActivity {
         restoreCloudAssignments(prefs, "cloudFishAssignments", cloudFishAssignments);
         restoreCloudAssignments(prefs, "cloudGoogleAssignments", cloudGoogleAssignments);
         restoreCloudAssignments(prefs, "tinyVocaAssignments", tinyVocaAssignments);
+        restoreCloudAssignments(prefs, "neuTtsAssignments", neuTtsAssignments);
         selectedTinyVocaVoice = prefs.getString(KEY_TINYVOCA_VOICE, TinyVocaVoiceCatalog.DEFAULT_VOICE);
         if (!TinyVocaVoiceCatalog.isCleanVoice(selectedTinyVocaVoice)) {
             selectedTinyVocaVoice = TinyVocaVoiceCatalog.DEFAULT_VOICE;
+        }
+        selectedNeuTtsVoice = prefs.getString(KEY_NEUTTS_VOICE, NeuTtsVoiceCatalog.DEFAULT_VOICE);
+        if (!NeuTtsVoiceCatalog.isKnownVoice(selectedNeuTtsVoice)) {
+            selectedNeuTtsVoice = NeuTtsVoiceCatalog.DEFAULT_VOICE;
         }
         soundsEnabled = prefs.getBoolean(KEY_SOUNDS_ENABLED, true);
         speechRate = prefs.getFloat("speechRate", 1.0f);
@@ -407,6 +425,7 @@ public class MainActivity extends AppCompatActivity {
         cloudSpeechEnabled = cloudPrefs.getBoolean("cloudSpeechEnabled", true);
         if (cloudSpeechEnabled) {
             if (tinyVocaPlayer != null) tinyVocaPlayer.releaseSynthesizer();
+            if (neuTtsPlayer != null) neuTtsPlayer.releaseSynthesizer();
             try {
                 String[] keys = cloudCredentials.read();
                 fishKey = keys[0]; googleKey = keys[1];
@@ -421,7 +440,22 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception error) { showStatus("Cloud-Zugänge unter STIMME prüfen", false); }
             return;
         }
+        if (NEUTTS_ENGINE.equals(engine)) {
+            if (tinyVocaPlayer != null) tinyVocaPlayer.releaseSynthesizer();
+            showStatus("NeuTTS Mini 1 wird geladen …", true);
+            neuTtsPlayer.warmup((ready, errorMessage) -> {
+                if (destroyed || generation != speechGeneration) return;
+                ttsReady = ready;
+                if (ready) {
+                    showStatus(paused ? "Pausiert" : "NeuTTS Mini 1 bereit · 3 DE-Stimmen offline", true);
+                } else {
+                    showStatus("NeuTTS nicht verfügbar: " + errorMessage, false);
+                }
+            });
+            return;
+        }
         if (TINYVOCA_ENGINE.equals(engine)) {
+            if (neuTtsPlayer != null) neuTtsPlayer.releaseSynthesizer();
             showStatus("Kartoffel TinyVoca wird geladen …", true);
             tinyVocaPlayer.warmup((ready, errorMessage) -> {
                 if (destroyed || generation != speechGeneration) return;
@@ -435,6 +469,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (tinyVocaPlayer != null) tinyVocaPlayer.releaseSynthesizer();
+        if (neuTtsPlayer != null) neuTtsPlayer.releaseSynthesizer();
         // Der Android-Konstruktor kann bei fehlendem Paket sonst auf die Systemengine ausweichen.
         if (!engine.isEmpty() && installedEngines().stream().noneMatch(info -> info.name.equals(engine))) {
             showStatus(engine.equals(THORSTEN_ENGINE)
@@ -454,10 +489,16 @@ public class MainActivity extends AppCompatActivity {
         return !cloudSpeechEnabled && TINYVOCA_ENGINE.equals(selectedEngine);
     }
 
+    private boolean isNeuTtsActive() {
+        return !cloudSpeechEnabled && NEUTTS_ENGINE.equals(selectedEngine);
+    }
+
     private void showSpeechSettings() {
         invalidateAnalysis();
         stopSpeech();
         String[] choices = {
+                "NeuTTS Mini 1 (Offline, Streaming) aktivieren",
+                "NeuTTS-Grundstimme auswählen (" + selectedNeuTtsVoice + ")",
                 "Kartoffel TinyVoca (Offline, 73 Stimmen) aktivieren",
                 "TinyVoca-Grundstimme auswählen (" + selectedTinyVocaVoice + ")",
                 "Fish Audio + Google-Backup einrichten",
@@ -475,39 +516,75 @@ public class MainActivity extends AppCompatActivity {
                     if (which == 0) {
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                                 .putBoolean("cloudSpeechEnabled", false)
+                                .putString("speechEngine", NEUTTS_ENGINE).apply();
+                        startSpeechEngine(NEUTTS_ENGINE);
+                    } else if (which == 1) {
+                        showNeuTtsVoicePicker();
+                    } else if (which == 2) {
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                                .putBoolean("cloudSpeechEnabled", false)
                                 .putString("speechEngine", TINYVOCA_ENGINE)
                                 .putBoolean(TINYVOCA_SETUP, true).apply();
                         startSpeechEngine(TINYVOCA_ENGINE);
-                    } else if (which == 1) {
+                    } else if (which == 3) {
                         showTinyVocaVoicePicker();
-                    } else if (which == 2) {
+                    } else if (which == 4) {
                         showSpeechDialog(CloudSpeechSettingsDialog.create(this,
                                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE), cloudCredentials, () -> {
                                     nextCloudAttemptAt = 0;
                                     startSpeechEngine(selectedEngine);
                                 }));
-                    } else if (which == 3) previewVoices();
-                    else if (which == 4) {
+                    } else if (which == 5) previewVoices();
+                    else if (which == 6) {
                         characterEffects = !characterEffects;
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                                 .putBoolean("characterEffects", characterEffects).apply();
                         cachedSpeaker = "";
                         voiceSelection.reset();
                         showStatus(characterEffects ? "Figureneffekte eingeschaltet" : "Figureneffekte ausgeschaltet", true);
-                    } else if (which == 5) {
+                    } else if (which == 7) {
                         speechRate = 1f;
                         ((SeekBar) findViewById(R.id.speedSeekBar)).setProgress(25);
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putFloat("speechRate", 1f).apply();
                         cachedSpeaker = "";
                         showStatus("Sprechtempo auf 1,0× gesetzt", true);
-                    } else if (which == 6) showEnginePicker();
-                    else if (which == 7) {
-                        if (isTinyVocaActive()) showTinyVocaVoicePicker();
+                    } else if (which == 8) showEnginePicker();
+                    else if (which == 9) {
+                        if (isNeuTtsActive()) showNeuTtsVoicePicker();
+                        else if (isTinyVocaActive()) showTinyVocaVoicePicker();
                         else showVoicePicker();
-                    } else if (which == 8) setupThorsten();
+                    } else if (which == 10) setupThorsten();
                     else showGameProfilePicker();
                 }).setNegativeButton("Schließen", null).create();
         showSpeechDialog(dialog);
+    }
+
+    private void showNeuTtsVoicePicker() {
+        List<String> voices = NeuTtsVoiceCatalog.voices();
+        String[] labels = new String[voices.size()];
+        int checked = 0;
+        for (int i = 0; i < voices.size(); i++) {
+            String voice = voices.get(i);
+            labels[i] = NeuTtsVoiceCatalog.labelFor(voice);
+            if (voice.equals(selectedNeuTtsVoice)) checked = i;
+        }
+        showSpeechDialog(new AlertDialog.Builder(this)
+                .setTitle("NeuTTS-Grundstimme (3 DE-Stimmen offline)")
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    stopSpeech();
+                    selectedNeuTtsVoice = voices.get(which);
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                            .putString(KEY_NEUTTS_VOICE, selectedNeuTtsVoice)
+                            .putBoolean("cloudSpeechEnabled", false)
+                            .putString("speechEngine", NEUTTS_ENGINE).apply();
+                    cachedSpeaker = "";
+                    if (!isNeuTtsActive()) {
+                        startSpeechEngine(NEUTTS_ENGINE);
+                    } else {
+                        showStatus("NeuTTS-Grundstimme: " + selectedNeuTtsVoice, true);
+                    }
+                    dialog.dismiss();
+                }).setNegativeButton("Abbrechen", null).create());
     }
 
     private void showTinyVocaVoicePicker() {
@@ -594,17 +671,20 @@ public class MainActivity extends AppCompatActivity {
     private void showEnginePicker() {
         List<TextToSpeech.EngineInfo> engines = installedEngines();
         engines.sort(Comparator.comparing(info -> info.label));
-        String[] labels = new String[engines.size() + 2];
-        labels[0] = "Kartoffel TinyVoca (integriert, 73 Stimmen offline)";
-        labels[1] = "Android-Standard";
-        int checked = TINYVOCA_ENGINE.equals(selectedEngine) ? 0 : (selectedEngine.isEmpty() ? 1 : -1);
+        String[] labels = new String[engines.size() + 3];
+        labels[0] = "NeuTTS Mini 1 (integriert, Streaming offline)";
+        labels[1] = "Kartoffel TinyVoca (integriert, 73 Stimmen offline)";
+        labels[2] = "Android-Standard";
+        int checked = NEUTTS_ENGINE.equals(selectedEngine) ? 0
+                : (TINYVOCA_ENGINE.equals(selectedEngine) ? 1 : (selectedEngine.isEmpty() ? 2 : -1));
         for (int i = 0; i < engines.size(); i++) {
-            labels[i + 2] = engines.get(i).label;
-            if (engines.get(i).name.equals(selectedEngine)) checked = i + 2;
+            labels[i + 3] = engines.get(i).label;
+            if (engines.get(i).name.equals(selectedEngine)) checked = i + 3;
         }
         showSpeechDialog(new AlertDialog.Builder(this).setTitle("Lokale Sprachengines")
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    String engine = which == 0 ? TINYVOCA_ENGINE : (which == 1 ? "" : engines.get(which - 2).name);
+                    String engine = which == 0 ? NEUTTS_ENGINE
+                            : (which == 1 ? TINYVOCA_ENGINE : (which == 2 ? "" : engines.get(which - 3).name));
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
                             .putString("speechEngine", engine)
                             .putBoolean("cloudSpeechEnabled", false).apply();
@@ -642,6 +722,7 @@ public class MainActivity extends AppCompatActivity {
     private void previewVoices() {
         if (!ttsReady || !foreground) {
             showStatus(cloudSpeechEnabled ? "Bitte zuerst Fish / Google unter STIMME einrichten"
+                    : isNeuTtsActive() ? "NeuTTS Mini 1 wird noch geladen – bitte kurz warten"
                     : isTinyVocaActive() ? "TinyVoca wird noch geladen – bitte kurz warten"
                     : "Bitte zuerst eine deutsche Offline-Stimme auswählen", false);
             return;
@@ -654,6 +735,10 @@ public class MainActivity extends AppCompatActivity {
     private void previewVoice(String speaker, String text, boolean first) {
         if (cloudSpeechEnabled) {
             if (!submitCloudSpeech(text, speaker, first ? "preview:first" : "preview:last")) previewSpeech = false;
+            return;
+        }
+        if (isNeuTtsActive()) {
+            if (!submitNeuTtsSpeech(text, speaker, first ? "preview:first" : "preview:last")) previewSpeech = false;
             return;
         }
         if (isTinyVocaActive()) {
@@ -717,6 +802,7 @@ public class MainActivity extends AppCompatActivity {
         // Vor stop() entwerten: Engines dürfen sofort oder später zurückrufen.
         if (cloudPlayer != null) cloudPlayer.stop();
         if (tinyVocaPlayer != null) tinyVocaPlayer.stop();
+        if (neuTtsPlayer != null) neuTtsPlayer.stop();
         if (textToSpeech != null) textToSpeech.stop();
     }
 
@@ -1548,6 +1634,14 @@ public class MainActivity extends AppCompatActivity {
             dialogueHistory.begin(key);
             return true;
         }
+        if (isNeuTtsActive()) {
+            if (speechQueue.size() > 0 && !normalize(speaker).equals(cachedSpeaker)) stopSpeech();
+            String key = DialogueHistory.key(speaker, dialogueKey);
+            if (!submitNeuTtsSpeech(text, speaker, key)) return false;
+            playNewTextSound();
+            dialogueHistory.begin(key);
+            return true;
+        }
         if (isTinyVocaActive()) {
             if (speechQueue.size() > 0 && !normalize(speaker).equals(cachedSpeaker)) stopSpeech();
             String key = DialogueHistory.key(speaker, dialogueKey);
@@ -1591,6 +1685,28 @@ public class MainActivity extends AppCompatActivity {
         }
         dialogueHistory.begin(DialogueHistory.key(speaker, dialogueKey));
         return true;
+    }
+
+    private boolean submitNeuTtsSpeech(String text, String speaker, String historyKey) {
+        String speakerKey = normalize(speaker);
+        if (!speakerKey.equals(previousSpeaker) && !previousSpeaker.isEmpty()) {
+            playSpeakerChangeSound();
+        }
+        previousSpeaker = speakerKey;
+
+        VoiceProfile profile = voiceProfileFor(speakerKey);
+        String voice = NeuTtsVoiceCatalog.choose(speaker, characterEffects,
+                selectedNeuTtsVoice, neuTtsAssignments, profile.voiceSlot);
+        String spokenText = PronunciationDictionary.addNaturalPauses(PronunciationDictionary.apply(text));
+        boolean accepted = speechQueue.submit(historyKey, id ->
+                neuTtsPlayer.speak(id, spokenText, voice, speechRate, volume));
+        if (accepted) {
+            cachedSpeaker = speakerKey;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putString("neuTtsAssignments", new org.json.JSONObject(neuTtsAssignments.snapshot()).toString())
+                    .apply();
+        }
+        return accepted;
     }
 
     private boolean submitTinyVocaSpeech(String text, String speaker, String historyKey) {
@@ -2163,6 +2279,11 @@ public class MainActivity extends AppCompatActivity {
 
     private String voiceProfileLabel(VoiceProfile profile) {
         if (cloudSpeechEnabled) return characterEffects ? "FIGURENSTIMME · FISH / CHIRP" : "FISH / CHIRP";
+        if (isNeuTtsActive()) {
+            String voice = NeuTtsVoiceCatalog.peek(currentSpeaker, characterEffects,
+                    selectedNeuTtsVoice, neuTtsAssignments, profile.voiceSlot);
+            return (characterEffects ? "FIGURENSTIMME · NEUTTS (" : "NEUTTS (") + voice + ")";
+        }
         if (isTinyVocaActive()) {
             String voice = TinyVocaVoiceCatalog.peek(currentSpeaker, characterEffects,
                     selectedTinyVocaVoice, tinyVocaAssignments, profile.voiceSlot);
@@ -2327,7 +2448,8 @@ public class MainActivity extends AppCompatActivity {
         foreground = true;
         hideSystemBars();
         // Nach externer Installation ohne Activity-Neustart die gewünschte Engine erneut versuchen.
-        if (!cloudSpeechEnabled && !TINYVOCA_ENGINE.equals(selectedEngine) && textToSpeech == null && !selectedEngine.isEmpty()
+        if (!cloudSpeechEnabled && !TINYVOCA_ENGINE.equals(selectedEngine)
+                && !NEUTTS_ENGINE.equals(selectedEngine) && textToSpeech == null && !selectedEngine.isEmpty()
                 && installedEngines().stream().anyMatch(info -> info.name.equals(selectedEngine))) {
             startSpeechEngine(selectedEngine);
         }
@@ -2472,6 +2594,7 @@ public class MainActivity extends AppCompatActivity {
         stopSpeech();
         if (cloudPlayer != null) cloudPlayer.close();
         if (tinyVocaPlayer != null) tinyVocaPlayer.close();
+        if (neuTtsPlayer != null) neuTtsPlayer.close();
         if (textToSpeech != null) textToSpeech.shutdown();
         if (textRecognizer != null && !ocrBusy.get()) textRecognizer.close();
         if (cameraExecutor != null) cameraExecutor.shutdown();

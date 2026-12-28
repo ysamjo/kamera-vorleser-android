@@ -3,6 +3,7 @@ package de.stegmann.kameravorleser;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.PlaybackParams;
 import android.os.Build;
 import android.os.SystemClock;
 import java.io.Closeable;
@@ -16,12 +17,19 @@ final class PcmSpeechOutput implements PcmSpeechStream.Sink, Closeable {
     private final BooleanSupplier cancelled;
     private final Runnable onStarted;
     private final float volume;
+    private final float speed;
     private AudioTrack track;
     private int framesWritten;
     private volatile boolean started;
 
     PcmSpeechOutput(float volume, BooleanSupplier cancelled, Runnable onStarted) {
+        this(volume, 1.0f, cancelled, onStarted);
+    }
+
+    PcmSpeechOutput(float volume, float speed, BooleanSupplier cancelled, Runnable onStarted) {
         this.volume = volume;
+        this.speed = Float.isNaN(speed) || Float.isInfinite(speed)
+                ? 1.0f : Math.max(0.75f, Math.min(1.75f, speed));
         this.cancelled = cancelled;
         this.onStarted = onStarted;
     }
@@ -85,6 +93,15 @@ final class PcmSpeechOutput implements PcmSpeechStream.Sink, Closeable {
                 .build();
         if (track.getState() != AudioTrack.STATE_INITIALIZED || track.setVolume(volume) != AudioTrack.SUCCESS) {
             throw new IOException("AudioTrack konnte nicht eingerichtet werden");
+        }
+        if (Math.abs(speed - 1.0f) >= 0.02f) {
+            try {
+                PlaybackParams params = track.getPlaybackParams();
+                params.setSpeed(speed);
+                track.setPlaybackParams(params);
+            } catch (IllegalArgumentException | IllegalStateException ignored) {
+                // Gerät unterstützt PlaybackParams-Tempo für diesen Track nicht: 1,0x beibehalten.
+            }
         }
     }
 

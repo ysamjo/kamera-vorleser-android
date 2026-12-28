@@ -1,5 +1,16 @@
 # Umsetzung und Validierung
 
+## 28.12.2026 · Integrierte Offline-Streaming-TTS mit NeuTTS Mini 1 (1.10 / Code 18)
+
+**NeuTTS Mini 1** (`neuphonic/neutts-mini-1`, `NeuTTS Open License 1.1`, 24 kHz Streaming, 3 native deutsche Stimmen `felix`/`lena`/`jonas`) wurde zusätzlich neben **Kartoffel-TinyVoca-v0.4** als wählbare Offline-Engine integriert:
+
+- **Native Android-Runtime (`app/libs/neutts.aar`, 9,4 MB):** Aus `neuphonic/neutts` v2.0.0 mit NDK `28.2.13676358`, `ANDROID_API=23`, `arm64-v8a` (3 GGML-CPU-Tiers `baseline`/`a11`/`a13`), 16-KB-Page-Alignment und `NEUTTS_TELEMETRY_URL=""` (kein `TelemetryProvider`, vollständig offline) gebaut.
+- **JNI-Brücke & Java-Player:** `app/src/main/cpp/neutts_jni.c` (`NEUTTS_TELEMETRY=0`, `opts.telemetry = 0`, 16-KB-Linkerflag, Streaming-Callback mit sofortigem Abbruch), `NeuTtsNative`, `NeuTtsModelStore` (atomares Entpacken aus `assets/neutts/` + `neutts-data/`), `NeuTtsVoiceCatalog` (3 DE-Stimmen + Pokopia-/Hyrule-Rollen), `NeuTtsSynthesizer` (satzweises Streaming unterhalb des 30-s-Limits, `neutts_voice_close` vor `neutts_model_close`) und `NeuTtsSpeechPlayer` (80-MB-WAV-Cache, `PcmSpeechOutput` inkl. `PlaybackParams`-Tempo mit 1,0×-Fallback).
+- **UI & Engine-Wechsel:** `MainActivity` bietet unter `STIMME` und in der Engine-Auswahl nun **NeuTTS Mini 1** neben **Kartoffel TinyVoca**, **Fish Audio / Google Cloud** und **Android-TTS**; beim Wechsel wird die jeweils andere native Engine sofort freigegeben (`releaseSynthesizer()`).
+- **Gated Modellgewichte:** `neutts-backbone-q8_0.gguf` (~52 MB) und `neutts-decoder-q8_0.gguf` (~29 MB) bleiben per `.gitignore` außerhalb von Git und werden für lokale Builds über `scripts/fetch-neutts-models.sh` (`HF_TOKEN` nach Lizenz-Akzeptanz) nach `app/src/main/assets/neutts/` geladen und in die lokale APK gebündelt.
+- **Prüfung:** Gradle (`assembleDebug`, `lintDebug`, `testDebugUnitTest`, `assembleDebugAndroidTest`) mit 0 Lint-Fehlern und 0 `Aligned16KB`-Warnungen; separates Read-only-Review durch Gemini Neon durchgeführt und alle 5 Befunde behoben.
+- **Offene Prüfgrenzen:** Bundling der `.gguf`-Gewichte (erfordert `HF_TOKEN`), On-Device-Synthese, Hörabnahme und Rollout auf das Pixel 10 Pro stehen nach dem Modell-Download noch aus.
+
 ## 27.12.2026 · Fehlende OCR-Umlautpunkte wiederherstellen (mude→müde, Kraften→Kräften)
 
 - **Befund:** Bei kleiner Spielschrift lässt ML Kit gelegentlich beide Umlautpunkte komplett weg (z. B. `mude` statt `müde`, `Kraften` statt `Kräften`). In `TinyVocaPhonemizer` wurde `Kraften` bisher über `TinyVocaMorphology` als `kraft` + `en` (`k ʁ ˈa f t ə n`) zusammengesetzt, `mude` fiel auf `m uː d ə`. Ein Audit über alle `4.528` eindeutigen Wörter im Pokopia-Korpus, die `25` Golden-G2P-Sätze und Pokémon-/Zelda-Namen zeigte `0` Kollisionen bei eindeutiger 1-Umlaut-Wiederherstellung.
